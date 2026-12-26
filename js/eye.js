@@ -38,14 +38,24 @@
     canvas.width = cellW * ramp.length;
     canvas.height = cellH;
     var ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#fff";
-    ctx.font = "600 40px Consolas, 'Courier New', monospace";
+    ctx.font = "700 42px Consolas, 'Courier New', monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (var i = 0; i < ramp.length; i++) {
       ctx.fillText(ramp[i], i * cellW + cellW * 0.5, cellH * 0.54);
     }
+    var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (var p = 0; p < pixels.data.length; p += 4) {
+      var on = pixels.data[p + 3] > 96 ? 255 : 0;
+      pixels.data[p] = 255;
+      pixels.data[p + 1] = 255;
+      pixels.data[p + 2] = 255;
+      pixels.data[p + 3] = on;
+    }
+    ctx.putImageData(pixels, 0, 0);
     return { canvas: canvas, cellW: cellW, cellH: cellH };
   }
 
@@ -53,8 +63,8 @@
     var tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
@@ -133,7 +143,7 @@
     "    float near = 1.0 - sm(0.95, 1.7, distEye);",
     "    float lidEdge = 0.0;",
     "    if (abs(ax) < 1.34) {",
-    "      lidEdge = max(1.0 - sm(0.0, 0.07, abs(ay - upper)), 1.0 - sm(0.0, 0.055, abs(ay - lower)));",
+    "      lidEdge = max(1.0 - sm(0.0, 0.035, abs(ay - upper)), 1.0 - sm(0.0, 0.03, abs(ay - lower)));",
     "    }",
     "    float lash = 0.0;",
     "    if (ay < upper && ay > upper - 0.28 && abs(ax) < 1.2) {",
@@ -145,9 +155,9 @@
     "    lum = skin * 0.16 * near;",
     "    lum *= 1.0 - brow * 0.50;",
     "    lum *= 1.0 - under * 0.32;",
-    "    if (lidEdge > 0.35 || lash > 0.45) {",
-    "      lum = 0.20;",
-    "      colr = uAccent * 0.55;",
+    "    if (lidEdge > 0.42 || lash > 0.55) {",
+    "      lum = 0.34;",
+    "      colr = min(vec3(1.0), uAccent * 0.85 + vec3(0.08));",
     "    } else if (lum > 0.045) {",
     "      colr = uAccent * (0.70 + skin * 0.36);",
     "    }",
@@ -177,44 +187,41 @@
     "    float ang = atan(v, u);",
     "    float pupilR = 0.145 * uPupil;",
     "    float irisR = 0.46;",
-    "    float pupilEdge = sm(pupilR - 0.01, pupilR + 0.02, rad);",
-    "    if (rad < pupilR - 0.01) {",
-    "      lum = 0.04;",
-    "      colr = uAccent * 0.10;",
+    "    float pupilEdge = sm(pupilR - 0.004, pupilR + 0.008, rad);",
+    "    if (rad < pupilR) {",
+    "      lum = 0.03;",
+    "      colr = vec3(0.02, 0.01, 0.012);",
     "    } else if (rad < irisR) {",
-    "      float wobble = fbm(vec2(cos(ang) * 2.4 + 1.7, sin(ang) * 2.4 + rad * 3.0));",
-    "      float fiber = pow(0.5 + 0.5 * sin(ang * 38.0 + wobble * 5.5 + rad * 6.0), 1.35);",
-    "      float fineFiber = 0.5 + 0.5 * sin(ang * 74.0 - wobble * 3.0 + rad * 11.0);",
-    "      float crypt = sm(0.58, 0.86, fbm(vec2(cos(ang) * 7.0, sin(ang) * 7.0 + rad * 5.0)));",
+    "      float fiber = 0.5 + 0.5 * sin(ang * 14.0 + rad * 2.4);",
+    "      float band = floor(fiber * 5.0) / 4.0;",
+    "      float crypt = step(0.78, noise(vec2(cos(ang) * 3.2, sin(ang) * 3.2 + rad * 2.0)));",
     "      float depth = sm(pupilR, irisR, rad);",
-    "      float collarette = exp(-pow((rad - pupilR - 0.045) * 16.0, 2.0));",
-    "      float body = 0.38 + fiber * 0.46 + fineFiber * 0.16 + depth * 0.10;",
-    "      body -= crypt * 0.22;",
-    "      body += collarette * 0.16;",
-    "      body *= 0.62 + 0.38 * wobble;",
-    "      float limbus = sm(irisR - 0.09, irisR - 0.01, rad);",
-    "      body *= 1.0 - limbus * 0.42;",
-    "      body += uPulse * 0.10;",
-    "      lum = clamp(body, 0.18, 0.99);",
-    "      float warm = 0.78 + fiber * 0.30 + collarette * 0.12;",
-    "      colr = min(vec3(1.0), uAccent * (1.15 + lum * 1.05) * warm + vec3(0.14, 0.04, 0.04));",
+    "      float collarette = exp(-pow((rad - pupilR - 0.05) * 22.0, 2.0));",
+    "      float body = 0.30 + band * 0.52 + depth * 0.06;",
+    "      body -= crypt * 0.16;",
+    "      body += collarette * 0.22;",
+    "      float limbus = sm(irisR - 0.055, irisR - 0.008, rad);",
+    "      body *= 1.0 - limbus * 0.62;",
+    "      body += uPulse * 0.08;",
+    "      lum = clamp(body, 0.16, 0.99);",
+    "      float warm = 0.84 + band * 0.18 + collarette * 0.12;",
+    "      colr = min(vec3(1.0), uAccent * (1.20 + lum * 1.05) * warm + vec3(0.16, 0.04, 0.03));",
     "      if (pupilEdge < 1.0) {",
-    "        lum = mix(0.04, lum, pupilEdge);",
-    "        colr = mix(uAccent * 0.10, colr, pupilEdge);",
+    "        lum = mix(0.03, lum, pupilEdge);",
+    "        colr = mix(vec3(0.02, 0.01, 0.012), colr, pupilEdge);",
     "      }",
     "    } else {",
-    "      float shadeS = 0.96 - rad * 0.10 - (1.0 - nz) * 0.08;",
-    "      float vein = pow(abs(sin(ang * 8.0 + sin(rad * 13.0) * 1.3)), 34.0);",
-    "      float fineVein = pow(abs(sin(ang * 19.0 - cos(rad * 17.0) * 1.1)), 42.0);",
-    "      vein = max(vein, fineVein * 0.72) * sm(irisR + 0.01, irisR + 0.16, rad);",
-    "      lum = clamp(shadeS, 0.46, 0.98);",
-    "      float limb = sm(irisR, irisR + 0.08, rad);",
-    "      lum *= 0.86 + 0.14 * limb;",
-    "      if (vein > 0.42) {",
-    "        lum = 0.58 + vein * 0.18;",
-    "        colr = min(vec3(1.0), uAccent * 0.95 + vec3(0.12));",
+    "      float shadeS = 0.98 - rad * 0.06 - (1.0 - nz) * 0.05;",
+    "      float vein = pow(abs(sin(ang * 7.0 + sin(rad * 9.0) * 0.8)), 48.0);",
+    "      vein *= sm(irisR + 0.02, irisR + 0.18, rad) * (1.0 - sm(1.05, 1.28, rad));",
+    "      lum = clamp(shadeS, 0.62, 1.0);",
+    "      float limb = sm(irisR, irisR + 0.045, rad);",
+    "      lum *= 0.55 + 0.45 * limb;",
+    "      if (vein > 0.55) {",
+    "        lum = 0.62 + vein * 0.12;",
+    "        colr = min(vec3(1.0), uAccent * 0.88 + vec3(0.10));",
     "      } else {",
-    "        colr = min(vec3(1.0), vec3(0.90) + uAccent * 0.22);",
+    "        colr = min(vec3(1.0), vec3(0.96) + uAccent * 0.08);",
     "      }",
     "    }",
     "    float gx1 = ax + 0.16 - uYaw * 0.25;",
@@ -226,14 +233,14 @@
     "      lum = max(lum, min(1.0, glint));",
     "      colr = min(vec3(1.0), vec3(0.92) + uAccent * 0.16);",
     "    }",
-    "    float lidShade = sm(upper, upper + 0.16, ay) * sm(lower, lower - 0.10, ay);",
-    "    float cornerShade = sm(1.22, 0.72, abs(ax));",
-    "    lum *= 0.42 + 0.58 * lidShade;",
-    "    lum *= 0.88 + 0.12 * cornerShade;",
+    "    float lidShade = sm(upper, upper + 0.08, ay) * sm(lower, lower - 0.06, ay);",
+    "    float cornerShade = sm(1.24, 0.86, abs(ax));",
+    "    lum *= 0.50 + 0.50 * lidShade;",
+    "    lum *= 0.92 + 0.08 * cornerShade;",
     "  }",
-    "  float grain = (hash(vec2(col * 0.37, row * 0.51)) - 0.5) * 0.03;",
+    "  float grain = (hash(vec2(col * 0.37, row * 0.51)) - 0.5) * 0.012;",
     "  lum = sat(lum + grain + uGlitch * 0.05);",
-    "  lum = pow(lum, 0.90);",
+    "  lum = pow(lum, 0.96);",
     "  if (lum < 0.075) lum = 0.0;",
     "  outColor = vec4(colr, lum);",
     "}"
@@ -287,12 +294,12 @@
     "  float ly = (py - uOrigin.y - row * uCell.y) / uCell.y;",
     "  vec2 uv = vec2((glyph + lx) / uGlyphCount, ly);",
     "  float a = texture(uAtlas, uv).a;",
-    "  if (a < 0.08) {",
+    "  if (a < 0.5) {",
     "    if (uTransparent > 0.5) discard;",
     "    outColor = vec4(0.02, 0.014, 0.016, 1.0);",
     "    return;",
     "  }",
-    "  outColor = vec4(colr, uTransparent > 0.5 ? a : 1.0);",
+    "  outColor = vec4(colr, 1.0);",
     "}"
   ].join("\n");
 
@@ -326,8 +333,8 @@
     "out vec4 outColor;",
     "void main(){",
     "  float a = texture(uAtlas, vUv).a;",
-    "  if (a < 0.08) discard;",
-    "  outColor = vec4(vColor, a);",
+    "  if (a < 0.5) discard;",
+    "  outColor = vec4(vColor, 1.0);",
     "}"
   ].join("\n");
 
@@ -728,7 +735,7 @@
         return clockBox;
       },
       setCols: function (n) {
-        state.cols = clamp(n | 0, 120, 480);
+        state.cols = clamp(n | 0, 80, 480);
         resize();
       },
       setEyeScale: function (n) {
