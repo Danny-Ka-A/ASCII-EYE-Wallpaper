@@ -794,6 +794,8 @@
       transparent: !!opts.transparent,
       copiesEnabled: !!opts.copies,
       copyAge: -1,
+      copyLeaving: false,
+      copyLeaveAt: 0,
       copyStarted: 0,
       copyCount: 0,
       copyR: 40,
@@ -1019,6 +1021,8 @@
         state.nextVhs = now + 5;
       } else if (name === "copies" && state.copiesEnabled) {
         state.copyAge = 0;
+        state.copyLeaving = false;
+        state.copyLeaveAt = 0;
         state.copyStarted = now;
         state.copyCount = 1;
         state.copyOn[0] = 1;
@@ -1187,9 +1191,25 @@
         if (state.copyAge >= 0) {
           state.copyAge = now - state.copyStarted;
           if (state.copyAge >= 5) {
-            state.copyAge = -1;
-            state.copyCount = 0;
-            state.copyOn[0] = state.copyOn[1] = state.copyOn[2] = state.copyOn[3] = 0;
+            if (!state.copyLeaving) {
+              state.copyLeaving = true;
+              state.copyLeaveAt = now + 0.28;
+              state.vhsAge = 0;
+              state.vhsStrong = true;
+              state.vhs = Math.max(state.vhs, 0.55);
+              state.glitch = Math.max(state.glitch, 1);
+              state.nextVhs = now + 5;
+            }
+            if (state.vhs >= 1.15 || now >= state.copyLeaveAt) {
+              state.copyAge = -1;
+              state.copyLeaving = false;
+              state.copyLeaveAt = 0;
+              state.copyCount = 0;
+              state.copyOn[0] = state.copyOn[1] = state.copyOn[2] = state.copyOn[3] = 0;
+            } else {
+              state.copyCount = 4;
+              state.copyOn[0] = state.copyOn[1] = state.copyOn[2] = state.copyOn[3] = 1;
+            }
           } else {
             state.copyCount = Math.min(4, Math.floor(state.copyAge / 0.3) + 1);
             for (var ci = 0; ci < 4; ci++) {
