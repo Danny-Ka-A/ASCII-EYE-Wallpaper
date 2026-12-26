@@ -8,9 +8,9 @@ app.commandLine.appendSwitch("enable-transparent-visuals");
 let win = null;
 let tray = null;
 let watch = null;
-let hiddenForDesktop = false;
-let seenAppFocus = false;
-let clickThrough = false;
+let settingsOpen = false;
+let overlayOpacity = 0.92;
+const idleOpacity = 0.28;
 let lastClick = 0;
 let audioProc = null;
 let senseProc = null;
@@ -62,15 +62,38 @@ function createWindow() {
 
   win.loadFile(path.join(rootDir(), wallpaperMode ? "index.html" : "overlay.html"));
   win.on("closed", function () { win = null; });
+  if (!wallpaperMode) {
+    win.on("focus", applyOverlayMode);
+    win.on("blur", applyOverlayMode);
+    win.on("show", applyOverlayMode);
+  }
+}
+
+function overlayActive() {
+  return !!(win && win.isFocused());
+}
+
+function applyOverlayMode() {
+  if (!win || wallpaperMode) return;
+  const active = overlayActive();
+  win.setOpacity(active ? overlayOpacity : idleOpacity);
+  win.setIgnoreMouseEvents(!active, { forward: true });
 }
 
 function setOverlayVisible(visible) {
   if (!win || wallpaperMode) return;
   if (visible) {
-    if (!win.isVisible()) win.showInactive();
+    win.show();
+    win.focus();
+    applyOverlayMode();
   } else if (win.isVisible()) {
     win.hide();
   }
+}
+
+function focusOverlay() {
+  if (!win || wallpaperMode) return;
+  setOverlayVisible(true);
 }
 
 function startWatch() {
@@ -92,21 +115,12 @@ function startWatch() {
       const bounds = win.getContentBounds();
       const click = down && Date.now() - lastClick > 280;
       if (down) lastClick = Date.now();
-      if (!clickThrough || true) {
+      if (!settingsOpen) {
         win.webContents.send("overlay-cursor", {
           x: dip.x - bounds.x,
           y: dip.y - bounds.y,
           click: click && down
         });
-      }
-      const desktop = mode === "desktop";
-      if (!desktop) seenAppFocus = true;
-      if (desktop && seenAppFocus && !hiddenForDesktop) {
-        hiddenForDesktop = true;
-        setOverlayVisible(false);
-      } else if (!desktop && hiddenForDesktop) {
-        hiddenForDesktop = false;
-        setOverlayVisible(true);
       }
     });
   });
@@ -172,11 +186,21 @@ function applyAutostart(enabled) {
 
 function buildTray() {
   if (wallpaperMode) return;
-  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+  const icon = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAOFSURBVFhH1VdPSJRBFN9bfn/Wz/1219Vd/5ay9OdgQSEIkRAdqoN0MCECCaI/h+rgYaGDFUh0KIMkqQyKILtIkIeUKAs0CQxDMC1KhSSJgo4dp/mNM7Mz336ru+166MGP3X3z5v3evHnvDRv4b8U1gs1hy9qngi9tjERNsyJk2Kddw37umjbJhpBpTYZMO+Vscur41sLEcZyykGFdok7/+BGuDasfgXNX+QvS6hrWb3/nuQGBh0qsDu4yd3HNYOe/ndofyCJ3vb6A3M9JoaAH6uUU2QVpL+bJvUAhc6pMQcEUeufrAYdzTLOJU+qCFPltKjZoqz7llGlhfZ5H6neVuqTFiUjscVxfu2zIyAIlT/kZAvW2Q9rDFaQ3voWM1G5jGGtuJRNtRyVe7z0g1+4kGsixSCVJBh1ff6uw+jn1qmCCeY1ay6KkL96gkc713SY/Fz6TX8tL5NvYK7I4PMw+8Rv4dG+AvNl/WAvmkFuu+QVoMa5w6tVp5zXoKq+RToCZyz2S5Mf8LJlsP66tjx88QpYnxrVA1PWeinoSs4Iah7wGPCzqgpf8442b0jEw0dYh165XbibParay77gGkR1gYWhI2gHXKuu1AOSEDBt2m1DuCIa0TS93tmjkS6MjTA/SJK0Nu8QkMbrvSXWS6b88HtTskRnVH65VBmFYF1gA7JXjShSbumHqzDnNIWoA+hTNEsgFTkUSTD9zJX1VwIeL3Zq/k9GEDECOZ6RCKNFS6gakVXX4lacVJ6YnkAHc4h0yf3dAs3/rqZU2N5YOgHYeC4C9elwJqJUPIO3CIe4Y3QD9/UQjORGOk6u0wPB7tLGJrMxMS9vvU++YTvh5VJX0FGKwkwXARrASQLVVytpHbHyxfTdrN+EYAaE2xDoAos8PHmrkIlAA5BlzgRY/CwBCFYvqIiI9G63SCN6f72KOQYBWnKXdgTvHpzg5PtGyaoDoKhxK9Y+pWxsIlHD67O8AAsEg6Y7VkWHebqhsFCeIBBAcJqIgRd/jvr3EAhnvAYaCn6EKBCNmP0YtKlqgMxKXa9lIVaD1OXVaEJWfcdFh2NOcUpdcslAM+J5eyFqvYnHgeQX9hBoOZm4sHHhxtcrPJjCiG4oaBMjx6nKK3ASz2s9Z/rD6czq5n/AxPZbpdH3QA8ytWXD5CH+yBzHBvEQZYP8f+ZzfCOH/HVLsP6MC6PNLdSDwFxrvXnAqMFTWAAAAAElFTkSuQmCC");
   tray = new Tray(icon);
   const menu = Menu.buildFromTemplate([
-    { label: "Показать оверлей", click: function () { hiddenForDesktop = false; setOverlayVisible(true); } },
+    { label: "Показать оверлей", click: function () { focusOverlay(); } },
     { label: "Скрыть оверлей", click: function () { setOverlayVisible(false); } },
+    {
+      label: "Настройки",
+      click: function () {
+        if (!win) return;
+        focusOverlay();
+        settingsOpen = true;
+        applyOverlayMode();
+        win.webContents.send("overlay-open-settings");
+      }
+    },
     {
       label: "Запускать с Windows",
       type: "checkbox",
@@ -188,11 +212,19 @@ function buildTray() {
   ]);
   tray.setToolTip("ASCII Eye");
   tray.setContextMenu(menu);
+  tray.on("click", function () {
+    if (!win) return;
+    focusOverlay();
+    settingsOpen = true;
+    applyOverlayMode();
+    win.webContents.send("overlay-open-settings");
+  });
 }
 
 app.whenReady().then(function () {
   startAudio();
   createWindow();
+  applyOverlayMode();
   startWatch();
   startSense();
   buildTray();
@@ -200,12 +232,14 @@ app.whenReady().then(function () {
 });
 
 ipcMain.on("overlay-opacity", function (_e, value) {
-  if (win && !wallpaperMode) win.setOpacity(Math.max(0.35, Math.min(1, Number(value) || 1)));
+  overlayOpacity = Math.max(0.35, Math.min(1, Number(value) || 1));
+  applyOverlayMode();
 });
 
-ipcMain.on("overlay-click-through", function (_e, value) {
-  clickThrough = !!value;
-  if (win && !wallpaperMode) win.setIgnoreMouseEvents(clickThrough, { forward: true });
+ipcMain.on("overlay-settings-open", function (_e, value) {
+  settingsOpen = !!value;
+  if (settingsOpen) focusOverlay();
+  else applyOverlayMode();
 });
 
 ipcMain.on("overlay-minimize", function () {

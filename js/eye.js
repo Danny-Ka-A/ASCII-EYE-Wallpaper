@@ -965,6 +965,10 @@
       state.glanceUntil = 0;
     }
 
+    function releaseCursor() {
+      state.cursorSeen = false;
+    }
+
     function startBlink(kind) {
       if (state.blink >= 0 || state.blinkGapUntil > state.time) return;
       state.blink = 0;
@@ -1282,6 +1286,7 @@
     return {
       resize: resize,
       setCursor: setCursor,
+      releaseCursor: releaseCursor,
       blink: blinkNow,
       pulse: pulse,
       setAudio: setAudio,

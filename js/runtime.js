@@ -11,8 +11,7 @@
     fps: 165,
     settingsVersion: 8,
     audio: true,
-    audioGain: 1,
-    clickThrough: false
+    audioGain: 1
   };
 
   function storageKey(mode) {
@@ -91,6 +90,7 @@
     var audioStarting = false;
     var engineAudio = false;
     var debugAudioUntil = 0;
+    var uiOpen = false;
 
     function applySettings() {
       eye.setCols(Number(settings.cols));
@@ -104,7 +104,6 @@
       document.documentElement.style.setProperty("--accent", settings.accent);
       if (global.overlayHost) {
         global.overlayHost.setOpacity(Number(settings.opacity));
-        global.overlayHost.setClickThrough(!!settings.clickThrough);
       }
       saveSettings(mode, settings);
       syncForm();
@@ -123,7 +122,6 @@
       form.date.checked = !!settings.date;
       form.audio.checked = !!settings.audio;
       if (form.audioGain) form.audioGain.value = settings.audioGain;
-      if (form.clickThrough) form.clickThrough.checked = !!settings.clickThrough;
       var gainVal = document.getElementById("gain-val");
       if (gainVal) gainVal.textContent = Number(settings.audioGain).toFixed(2);
       document.getElementById("cols-val").textContent = String(settings.cols);
@@ -158,7 +156,17 @@
       layoutClock();
     }
 
+    function setUiOpen(open) {
+      uiOpen = !!open;
+      if (panel) panel.hidden = !uiOpen;
+      if (uiOpen && eye.releaseCursor) eye.releaseCursor();
+      if (global.overlayHost && global.overlayHost.setSettingsOpen) {
+        global.overlayHost.setSettingsOpen(uiOpen);
+      }
+    }
+
     function pointer(x, y) {
+      if (uiOpen) return;
       eye.setCursor(x, y);
     }
 
@@ -167,6 +175,7 @@
       pointer(e.clientX, e.clientY);
     });
     window.addEventListener("pointerdown", function (e) {
+      if (uiOpen) return;
       if (e.target.closest && e.target.closest("#settings-form, #gear, #chrome, #winbtns")) return;
       pointerDown = true;
       eye.pulse();
@@ -179,9 +188,15 @@
 
     if (global.overlayHost) {
       global.overlayHost.onCursor(function (p) {
+        if (uiOpen) return;
         pointer(p.x, p.y);
         if (p.click) eye.pulse();
       });
+      if (global.overlayHost.onOpenSettings) {
+        global.overlayHost.onOpenSettings(function () {
+          setUiOpen(true);
+        });
+      }
       global.overlayHost.onAudio(function (a) {
         audioLevel = a.level;
         audioBass = a.bass;
@@ -318,9 +333,16 @@
       settings.date = form.date.checked;
       settings.audio = form.audio.checked;
       if (form.audioGain) settings.audioGain = Number(form.audioGain.value);
-      if (form.clickThrough) settings.clickThrough = form.clickThrough.checked;
       applySettings();
     });
+
+    var gear = document.getElementById("gear");
+    if (gear) {
+      gear.addEventListener("click", function () {
+        setUiOpen(!uiOpen);
+      });
+    }
+    setUiOpen(false);
 
     applySettings();
     tickClock();

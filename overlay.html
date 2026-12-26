@@ -30,7 +30,6 @@
     <label>Дата <input name="date" type="checkbox" checked></label>
     <label>Звук <input name="audio" type="checkbox" checked></label>
     <label>Сила звука <span class="row"><input name="audioGain" type="range" min="0.2" max="1.6" step="0.05" value="1"><span id="gain-val">1.00</span></span></label>
-    <label>Пропускать клики <input name="clickThrough" type="checkbox"></label>
     <div class="debug">
       <span>Проверка</span>
       <button type="button" data-event="double">Двойное моргание</button>
@@ -49,10 +48,6 @@
   <script src="js/eye.js"></script>
   <script src="js/runtime.js"></script>
   <script>
-    document.getElementById("gear").addEventListener("click", function () {
-      var form = document.getElementById("settings-form");
-      form.hidden = !form.hidden;
-    });
     document.getElementById("minbtn").addEventListener("click", function () {
       if (window.overlayHost) window.overlayHost.minimize();
     });
