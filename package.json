@@ -1,0 +1,15 @@
+{
+  "name": "ascii-eye",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive ASCII eye wallpaper and Windows overlay",
+  "main": "electron/main.js",
+  "scripts": {
+    "build-native": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-native.ps1",
+    "start": "npm run build-native && electron .",
+    "wallpaper": "electron . --wallpaper"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

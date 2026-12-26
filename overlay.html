@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASCII Eye Overlay</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="overlay">
+  <div id="chrome">ascii eye</div>
+  <canvas id="stage"></canvas>
+  <div id="clock">
+    <div><span id="clock-time">00:00</span><span id="clock-sec">00</span></div>
+    <div id="clock-date"></div>
+  </div>
+  <button id="gear" type="button" aria-label="Настройки">···</button>
+  <form id="settings-form" hidden>
+    <label>Цвет <input name="accent" type="color" value="#b81f2a"></label>
+    <label>Плотность <span class="row"><input name="cols" type="range" min="120" max="280" step="10" value="180"><span id="cols-val">180</span></span></label>
+    <label>Размер <span class="row"><input name="eyeScale" type="range" min="0.5" max="1.15" step="0.01" value="0.9"><span id="scale-val">0.90</span></span></label>
+    <label>Прозрачность <span class="row"><input name="opacity" type="range" min="0.35" max="1" step="0.01" value="0.92"><span id="opacity-val">0.92</span></span></label>
+    <label>Кадры <select name="fps"><option value="30" selected>30</option><option value="60">60</option></select></label>
+    <label>Часы <input name="clock" type="checkbox" checked></label>
+    <label>Дата <input name="date" type="checkbox" checked></label>
+    <label>Звук <input name="audio" type="checkbox" checked></label>
+    <label>Пропускать клики <input name="clickThrough" type="checkbox"></label>
+  </form>
+  <script src="js/eye.js"></script>
+  <script src="js/runtime.js"></script>
+  <script>
+    document.getElementById("gear").addEventListener("click", function () {
+      var form = document.getElementById("settings-form");
+      form.hidden = !form.hidden;
+    });
+    AsciiRuntime.boot({ mode: "overlay" });
+  </script>
+</body>
+</html>

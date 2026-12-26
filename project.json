@@ -1,0 +1,21 @@
+{
+  "title": "ASCII Eye",
+  "description": "Interactive ASCII eye with cursor tracking, clock, and audio reaction.",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "type": "web",
+  "tags": ["Abstract", "Sci-Fi"],
+  "visibility": "public",
+  "general": {
+    "properties": {
+      "accent": { "text": "Accent", "type": "color", "value": "0.72 0.12 0.16", "order": 1 },
+      "cols": { "text": "Density", "type": "slider", "value": 240, "min": 140, "max": 400, "step": 10, "order": 2 },
+      "eyescale": { "text": "Eye size", "type": "slider", "value": 0.82, "min": 0.5, "max": 1.15, "step": 0.01, "fraction": true, "order": 3 },
+      "clock": { "text": "Clock", "type": "bool", "value": true, "order": 4 },
+      "showdate": { "text": "Date", "type": "bool", "value": true, "order": 5 },
+      "fps": { "text": "FPS", "type": "slider", "value": 60, "min": 30, "max": 60, "step": 30, "order": 6 },
+      "audioreactive": { "text": "Audio reaction", "type": "bool", "value": true, "order": 7 }
+    },
+    "supportsaudioprocessing": true
+  }
+}
