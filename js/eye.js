@@ -2,41 +2,10 @@
   "use strict";
 
   var RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+  var CLOCK = " 0123456789:.воскресеньепндликчтабяу";
 
   function clamp(v, a, b) {
     return Math.max(a, Math.min(b, v));
-  }
-
-  function lerp(a, b, t) {
-    return a + (b - a) * t;
-  }
-
-  function smooth(e0, e1, x) {
-    var t = clamp((x - e0) / (e1 - e0 + 1e-6), 0, 1);
-    return t * t * (3 - 2 * t);
-  }
-
-  function hash(x, y) {
-    var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    return n - Math.floor(n);
-  }
-
-  function noise(x, y) {
-    var ix = Math.floor(x);
-    var iy = Math.floor(y);
-    var fx = x - ix;
-    var fy = y - iy;
-    var ux = fx * fx * (3 - 2 * fx);
-    var uy = fy * fy * (3 - 2 * fy);
-    var a = hash(ix, iy);
-    var b = hash(ix + 1, iy);
-    var c = hash(ix, iy + 1);
-    var d = hash(ix + 1, iy + 1);
-    return lerp(lerp(a, b, ux), lerp(c, d, ux), uy);
-  }
-
-  function fbm(x, y) {
-    return noise(x, y) * 0.57 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.15;
   }
 
   function compile(gl, type, src) {
@@ -49,41 +18,9 @@
     return sh;
   }
 
-  function createProgram(gl) {
-    var vs = compile(gl, gl.VERTEX_SHADER, [
-      "#version 300 es",
-      "layout(location=0) in vec2 aCorner;",
-      "layout(location=1) in vec2 aCell;",
-      "layout(location=2) in float aGlyph;",
-      "layout(location=3) in vec3 aColor;",
-      "uniform vec2 uResolution;",
-      "uniform vec2 uCell;",
-      "uniform vec2 uOrigin;",
-      "uniform float uGlyphCount;",
-      "out vec2 vUv;",
-      "out vec3 vColor;",
-      "void main(){",
-      "  vec2 px = uOrigin + aCell * uCell + aCorner * uCell;",
-      "  vec2 clip = vec2(px.x / uResolution.x * 2.0 - 1.0, 1.0 - px.y / uResolution.y * 2.0);",
-      "  gl_Position = vec4(clip, 0.0, 1.0);",
-      "  float col = aGlyph;",
-      "  vUv = vec2((col + aCorner.x) / uGlyphCount, aCorner.y);",
-      "  vColor = aColor;",
-      "}"
-    ].join("\n"));
-    var fs = compile(gl, gl.FRAGMENT_SHADER, [
-      "#version 300 es",
-      "precision highp float;",
-      "uniform sampler2D uAtlas;",
-      "in vec2 vUv;",
-      "in vec3 vColor;",
-      "out vec4 outColor;",
-      "void main(){",
-      "  float a = texture(uAtlas, vUv).a;",
-      "  if (a < 0.08) discard;",
-      "  outColor = vec4(vColor, a);",
-      "}"
-    ].join("\n"));
+  function link(gl, vsSrc, fsSrc) {
+    var vs = compile(gl, gl.VERTEX_SHADER, vsSrc);
+    var fs = compile(gl, gl.FRAGMENT_SHADER, fsSrc);
     var prog = gl.createProgram();
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
@@ -112,6 +49,288 @@
     return { canvas: canvas, cellW: cellW, cellH: cellH };
   }
 
+  function uploadAtlas(gl, canvas) {
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    return tex;
+  }
+
+  var EYE_VS = [
+    "#version 300 es",
+    "layout(location=0) in vec2 aPos;",
+    "void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }"
+  ].join("\n");
+
+  var EYE_FS = [
+    "#version 300 es",
+    "precision highp float;",
+    "uniform vec2 uResolution;",
+    "uniform vec2 uCell;",
+    "uniform vec2 uOrigin;",
+    "uniform vec2 uEye;",
+    "uniform float uEyeR;",
+    "uniform float uYaw;",
+    "uniform float uPitch;",
+    "uniform float uLid;",
+    "uniform float uPupil;",
+    "uniform float uPulse;",
+    "uniform float uGlitch;",
+    "uniform float uTime;",
+    "uniform float uGlyphCount;",
+    "uniform vec3 uAccent;",
+    "uniform float uTransparent;",
+    "uniform float uRows;",
+    "out vec4 outColor;",
+    "float sat(float v){ return clamp(v, 0.0, 1.0); }",
+    "float sm(float e0, float e1, float x){",
+    "  float t = sat((x - e0) / (e1 - e0 + 1e-6));",
+    "  return t * t * (3.0 - 2.0 * t);",
+    "}",
+    "float hash(vec2 p){",
+    "  float n = sin(p.x * 127.1 + p.y * 311.7) * 43758.5453;",
+    "  return fract(n);",
+    "}",
+    "float noise(vec2 p){",
+    "  vec2 i = floor(p);",
+    "  vec2 f = fract(p);",
+    "  vec2 u = f * f * (3.0 - 2.0 * f);",
+    "  float a = hash(i);",
+    "  float b = hash(i + vec2(1.0, 0.0));",
+    "  float c = hash(i + vec2(0.0, 1.0));",
+    "  float d = hash(i + vec2(1.0, 1.0));",
+    "  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);",
+    "}",
+    "float fbm(vec2 p){",
+    "  return noise(p) * 0.57 + noise(p * 2.1) * 0.28 + noise(p * 4.3) * 0.15;",
+    "}",
+    "void lidCurves(float ax, out float upper, out float lower){",
+    "  float corner = uPitch * 0.10;",
+    "  float arch = pow(max(0.0, 1.0 - ax * ax / 1.55), 0.72);",
+    "  upper = corner - uLid * 0.78 * arch - 0.02;",
+    "  lower = corner + uLid * 0.64 * arch + 0.01;",
+    "}",
+    "void main(){",
+    "  float col = floor(gl_FragCoord.x);",
+    "  float row = uRows - 1.0 - floor(gl_FragCoord.y);",
+    "  float cx = uOrigin.x + (col + 0.5) * uCell.x;",
+    "  float cy = uOrigin.y + (row + 0.5) * uCell.y;",
+    "  float ax = (cx - uEye.x) / uEyeR;",
+    "  float ay = (cy - uEye.y) / uEyeR;",
+    "  float upper; float lower;",
+    "  lidCurves(ax, upper, lower);",
+    "  bool inside = abs(ax) < 1.28 && ay > upper && ay < lower;",
+    "  float lum = 0.0;",
+    "  vec3 colr = vec3(0.0);",
+    "  if (!inside) {",
+    "    float distEye = length(vec2(ax, ay));",
+    "    float skin = fbm(vec2(ax * 2.4 + 3.1, ay * 2.6 - 1.7));",
+    "    float near = 1.0 - sm(0.95, 1.7, distEye);",
+    "    float lidEdge = 0.0;",
+    "    if (abs(ax) < 1.34) {",
+    "      lidEdge = max(1.0 - sm(0.0, 0.07, abs(ay - upper)), 1.0 - sm(0.0, 0.055, abs(ay - lower)));",
+    "    }",
+    "    float lash = 0.0;",
+    "    if (ay < upper && ay > upper - 0.28 && abs(ax) < 1.2) {",
+    "      float strand = abs(sin(ax * 26.0 + noise(vec2(ax * 8.0, 2.2)) * 2.0));",
+    "      lash = sm(0.55, 0.92, strand) * (1.0 - sm(0.0, 0.28, upper - ay));",
+    "    }",
+    "    float brow = ay < upper ? sm(upper - 0.55, upper - 0.08, ay) : 0.0;",
+    "    float under = ay > lower ? 1.0 - sm(lower, lower + 0.28, ay) : 0.0;",
+    "    lum = skin * 0.16 * near;",
+    "    lum *= 1.0 - brow * 0.50;",
+    "    lum *= 1.0 - under * 0.32;",
+    "    if (lidEdge > 0.35 || lash > 0.45) {",
+    "      lum = 0.20;",
+    "      colr = uAccent * 0.55;",
+    "    } else if (lum > 0.045) {",
+    "      colr = uAccent * (0.70 + skin * 0.36);",
+    "    }",
+    "    if (uTransparent < 0.5) {",
+    "      float field = fbm(vec2(ax * 1.3 + uTime * 0.015, ay * 1.3));",
+    "      float far = sm(1.45, 2.5, distEye);",
+    "      float dust = field * 0.045 * far * sm(0.62, 1.0, field);",
+    "      if (dust > lum) {",
+    "        lum = dust;",
+    "        colr = uAccent * 0.72;",
+    "      }",
+    "    }",
+    "  } else {",
+    "    float rr = ax * ax + ay * ay;",
+    "    float nz = rr < 1.05 ? sqrt(max(0.0, 1.05 - rr)) : 0.0;",
+    "    float cyaw = cos(uYaw);",
+    "    float syaw = sin(uYaw);",
+    "    float cp = cos(uPitch);",
+    "    float sp = sin(uPitch);",
+    "    float x1 = ax * cyaw + nz * syaw;",
+    "    float z1 = -ax * syaw + nz * cyaw;",
+    "    float y1 = ay * cp - z1 * sp;",
+    "    float z2 = ay * sp + z1 * cp;",
+    "    float u = x1 / max(0.35, z2 + 0.85);",
+    "    float v = y1 / max(0.35, z2 + 0.85);",
+    "    float rad = length(vec2(u, v));",
+    "    float ang = atan(v, u);",
+    "    float pupilR = 0.145 * uPupil;",
+    "    float irisR = 0.46;",
+    "    float pupilEdge = sm(pupilR - 0.01, pupilR + 0.02, rad);",
+    "    if (rad < pupilR - 0.01) {",
+    "      lum = 0.04;",
+    "      colr = uAccent * 0.10;",
+    "    } else if (rad < irisR) {",
+    "      float wobble = fbm(vec2(cos(ang) * 2.4 + 1.7, sin(ang) * 2.4 + rad * 3.0));",
+    "      float fiber = pow(0.5 + 0.5 * sin(ang * 38.0 + wobble * 5.5 + rad * 6.0), 1.35);",
+    "      float fineFiber = 0.5 + 0.5 * sin(ang * 74.0 - wobble * 3.0 + rad * 11.0);",
+    "      float crypt = sm(0.58, 0.86, fbm(vec2(cos(ang) * 7.0, sin(ang) * 7.0 + rad * 5.0)));",
+    "      float depth = sm(pupilR, irisR, rad);",
+    "      float collarette = exp(-pow((rad - pupilR - 0.045) * 16.0, 2.0));",
+    "      float body = 0.38 + fiber * 0.46 + fineFiber * 0.16 + depth * 0.10;",
+    "      body -= crypt * 0.22;",
+    "      body += collarette * 0.16;",
+    "      body *= 0.62 + 0.38 * wobble;",
+    "      float limbus = sm(irisR - 0.09, irisR - 0.01, rad);",
+    "      body *= 1.0 - limbus * 0.42;",
+    "      body += uPulse * 0.10;",
+    "      lum = clamp(body, 0.18, 0.99);",
+    "      float warm = 0.78 + fiber * 0.30 + collarette * 0.12;",
+    "      colr = min(vec3(1.0), uAccent * (1.15 + lum * 1.05) * warm + vec3(0.14, 0.04, 0.04));",
+    "      if (pupilEdge < 1.0) {",
+    "        lum = mix(0.04, lum, pupilEdge);",
+    "        colr = mix(uAccent * 0.10, colr, pupilEdge);",
+    "      }",
+    "    } else {",
+    "      float shadeS = 0.96 - rad * 0.10 - (1.0 - nz) * 0.08;",
+    "      float vein = pow(abs(sin(ang * 8.0 + sin(rad * 13.0) * 1.3)), 34.0);",
+    "      float fineVein = pow(abs(sin(ang * 19.0 - cos(rad * 17.0) * 1.1)), 42.0);",
+    "      vein = max(vein, fineVein * 0.72) * sm(irisR + 0.01, irisR + 0.16, rad);",
+    "      lum = clamp(shadeS, 0.46, 0.98);",
+    "      float limb = sm(irisR, irisR + 0.08, rad);",
+    "      lum *= 0.86 + 0.14 * limb;",
+    "      if (vein > 0.42) {",
+    "        lum = 0.58 + vein * 0.18;",
+    "        colr = min(vec3(1.0), uAccent * 0.95 + vec3(0.12));",
+    "      } else {",
+    "        colr = min(vec3(1.0), vec3(0.90) + uAccent * 0.22);",
+    "      }",
+    "    }",
+    "    float gx1 = ax + 0.16 - uYaw * 0.25;",
+    "    float gy1 = ay - 0.14 - uPitch * 0.22;",
+    "    float gx2 = ax - 0.22 - uYaw * 0.18;",
+    "    float gy2 = ay + 0.10 - uPitch * 0.16;",
+    "    float glint = exp(-(gx1 * gx1 + gy1 * gy1) / 0.006) + 0.55 * exp(-(gx2 * gx2 + gy2 * gy2) / 0.0022);",
+    "    if (glint > 0.35) {",
+    "      lum = max(lum, min(1.0, glint));",
+    "      colr = min(vec3(1.0), vec3(0.92) + uAccent * 0.16);",
+    "    }",
+    "    float lidShade = sm(upper, upper + 0.16, ay) * sm(lower, lower - 0.10, ay);",
+    "    float cornerShade = sm(1.22, 0.72, abs(ax));",
+    "    lum *= 0.42 + 0.58 * lidShade;",
+    "    lum *= 0.88 + 0.12 * cornerShade;",
+    "  }",
+    "  float grain = (hash(vec2(col * 0.37, row * 0.51)) - 0.5) * 0.03;",
+    "  lum = sat(lum + grain + uGlitch * 0.05);",
+    "  lum = pow(lum, 0.90);",
+    "  if (lum < 0.075) lum = 0.0;",
+    "  outColor = vec4(colr, lum);",
+    "}"
+  ].join("\n");
+
+  var ASCII_FS = [
+    "#version 300 es",
+    "precision highp float;",
+    "uniform vec2 uResolution;",
+    "uniform vec2 uCell;",
+    "uniform vec2 uOrigin;",
+    "uniform float uGlyphCount;",
+    "uniform float uGlitch;",
+    "uniform float uTime;",
+    "uniform float uTransparent;",
+    "uniform float uCols;",
+    "uniform float uRows;",
+    "uniform sampler2D uCells;",
+    "uniform sampler2D uAtlas;",
+    "out vec4 outColor;",
+    "void main(){",
+    "  float px = gl_FragCoord.x;",
+    "  float py = uResolution.y - gl_FragCoord.y;",
+    "  float col = floor((px - uOrigin.x) / uCell.x);",
+    "  float row = floor((py - uOrigin.y) / uCell.y);",
+    "  if (col < 0.0 || row < 0.0 || col >= uCols || row >= uRows) {",
+    "    if (uTransparent > 0.5) discard;",
+    "    outColor = vec4(0.02, 0.014, 0.016, 1.0);",
+    "    return;",
+    "  }",
+    "  float shift = 0.0;",
+    "  if (uGlitch > 0.08 && mod(row * 17.0 + floor(uTime * 30.0), 11.0) < uGlitch * 4.0) {",
+    "    shift = mod(row * 13.0 + floor(uTime * 40.0), 7.0) - 3.0;",
+    "  }",
+    "  float srcCol = col - shift;",
+    "  if (srcCol < 0.0) srcCol += uCols;",
+    "  if (srcCol >= uCols) srcCol -= uCols;",
+    "  vec4 cell = texelFetch(uCells, ivec2(int(srcCol), int(uRows - 1.0 - row)), 0);",
+    "  float lum = cell.a;",
+    "  vec3 colr = cell.rgb;",
+    "  if (lum < 0.075) {",
+    "    if (uTransparent > 0.5) discard;",
+    "    outColor = vec4(0.02, 0.014, 0.016, 1.0);",
+    "    return;",
+    "  }",
+    "  float bands = uGlyphCount - 1.0;",
+    "  float glyph = clamp(floor(lum * bands), 1.0, bands);",
+    "  float contrast = 0.55 + 0.45 * (glyph / bands);",
+    "  colr = min(vec3(1.0), colr * (0.78 + contrast * 0.55));",
+    "  float lx = (px - uOrigin.x - col * uCell.x) / uCell.x;",
+    "  float ly = (py - uOrigin.y - row * uCell.y) / uCell.y;",
+    "  vec2 uv = vec2((glyph + lx) / uGlyphCount, ly);",
+    "  float a = texture(uAtlas, uv).a;",
+    "  if (a < 0.08) {",
+    "    if (uTransparent > 0.5) discard;",
+    "    outColor = vec4(0.02, 0.014, 0.016, 1.0);",
+    "    return;",
+    "  }",
+    "  outColor = vec4(colr, uTransparent > 0.5 ? a : 1.0);",
+    "}"
+  ].join("\n");
+
+  var CLOCK_VS = [
+    "#version 300 es",
+    "layout(location=0) in vec2 aCorner;",
+    "layout(location=1) in vec2 aCell;",
+    "layout(location=2) in float aGlyph;",
+    "layout(location=3) in vec3 aColor;",
+    "uniform vec2 uResolution;",
+    "uniform vec2 uCell;",
+    "uniform vec2 uOrigin;",
+    "uniform float uGlyphCount;",
+    "out vec2 vUv;",
+    "out vec3 vColor;",
+    "void main(){",
+    "  vec2 px = uOrigin + aCell * uCell + aCorner * uCell;",
+    "  vec2 clip = vec2(px.x / uResolution.x * 2.0 - 1.0, 1.0 - px.y / uResolution.y * 2.0);",
+    "  gl_Position = vec4(clip, 0.0, 1.0);",
+    "  vUv = vec2((aGlyph + aCorner.x) / uGlyphCount, aCorner.y);",
+    "  vColor = aColor;",
+    "}"
+  ].join("\n");
+
+  var CLOCK_FS = [
+    "#version 300 es",
+    "precision highp float;",
+    "uniform sampler2D uAtlas;",
+    "in vec2 vUv;",
+    "in vec3 vColor;",
+    "out vec4 outColor;",
+    "void main(){",
+    "  float a = texture(uAtlas, vUv).a;",
+    "  if (a < 0.08) discard;",
+    "  outColor = vec4(vColor, a);",
+    "}"
+  ].join("\n");
+
   function createEye(canvas, opts) {
     opts = opts || {};
     var gl = canvas.getContext("webgl2", {
@@ -122,28 +341,28 @@
     });
     if (!gl) throw new Error("WebGL2 unavailable");
 
-    var prog = createProgram(gl);
-    var atlasInfo = buildAtlas(RAMP);
-    var tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasInfo.canvas);
+    var eyeProg = link(gl, EYE_VS, EYE_FS);
+    var asciiProg = link(gl, EYE_VS, ASCII_FS);
+    var clockProg = link(gl, CLOCK_VS, CLOCK_FS);
+    var eyeAtlas = uploadAtlas(gl, buildAtlas(RAMP).canvas);
+    var clockAtlas = uploadAtlas(gl, buildAtlas(CLOCK).canvas);
 
     var quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-      0, 0, 1, 0, 0, 1,
-      0, 1, 1, 0, 1, 1
-    ]), gl.STATIC_DRAW);
-
-    var inst = gl.createBuffer();
-    var vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    var eyeVao = gl.createVertexArray();
+    gl.bindVertexArray(eyeVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    var corner = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corner);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]), gl.STATIC_DRAW);
+    var inst = gl.createBuffer();
+    var clockVao = gl.createVertexArray();
+    gl.bindVertexArray(clockVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corner);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, inst);
@@ -158,11 +377,44 @@
     gl.vertexAttribDivisor(3, 1);
     gl.bindVertexArray(null);
 
-    var uResolution = gl.getUniformLocation(prog, "uResolution");
-    var uCell = gl.getUniformLocation(prog, "uCell");
-    var uOrigin = gl.getUniformLocation(prog, "uOrigin");
-    var uGlyphCount = gl.getUniformLocation(prog, "uGlyphCount");
-    var uAtlas = gl.getUniformLocation(prog, "uAtlas");
+    var eu = {
+      resolution: gl.getUniformLocation(eyeProg, "uResolution"),
+      cell: gl.getUniformLocation(eyeProg, "uCell"),
+      origin: gl.getUniformLocation(eyeProg, "uOrigin"),
+      eye: gl.getUniformLocation(eyeProg, "uEye"),
+      eyeR: gl.getUniformLocation(eyeProg, "uEyeR"),
+      yaw: gl.getUniformLocation(eyeProg, "uYaw"),
+      pitch: gl.getUniformLocation(eyeProg, "uPitch"),
+      lid: gl.getUniformLocation(eyeProg, "uLid"),
+      pupil: gl.getUniformLocation(eyeProg, "uPupil"),
+      pulse: gl.getUniformLocation(eyeProg, "uPulse"),
+      glitch: gl.getUniformLocation(eyeProg, "uGlitch"),
+      time: gl.getUniformLocation(eyeProg, "uTime"),
+      glyphCount: gl.getUniformLocation(eyeProg, "uGlyphCount"),
+      accent: gl.getUniformLocation(eyeProg, "uAccent"),
+      transparent: gl.getUniformLocation(eyeProg, "uTransparent"),
+      rows: gl.getUniformLocation(eyeProg, "uRows")
+    };
+    var au = {
+      resolution: gl.getUniformLocation(asciiProg, "uResolution"),
+      cell: gl.getUniformLocation(asciiProg, "uCell"),
+      origin: gl.getUniformLocation(asciiProg, "uOrigin"),
+      glyphCount: gl.getUniformLocation(asciiProg, "uGlyphCount"),
+      glitch: gl.getUniformLocation(asciiProg, "uGlitch"),
+      time: gl.getUniformLocation(asciiProg, "uTime"),
+      transparent: gl.getUniformLocation(asciiProg, "uTransparent"),
+      cols: gl.getUniformLocation(asciiProg, "uCols"),
+      rows: gl.getUniformLocation(asciiProg, "uRows"),
+      cells: gl.getUniformLocation(asciiProg, "uCells"),
+      atlas: gl.getUniformLocation(asciiProg, "uAtlas")
+    };
+    var cu = {
+      resolution: gl.getUniformLocation(clockProg, "uResolution"),
+      cell: gl.getUniformLocation(clockProg, "uCell"),
+      origin: gl.getUniformLocation(clockProg, "uOrigin"),
+      glyphCount: gl.getUniformLocation(clockProg, "uGlyphCount"),
+      atlas: gl.getUniformLocation(clockProg, "uAtlas")
+    };
 
     var state = {
       cols: opts.cols || 220,
@@ -186,10 +438,12 @@
       cursorSeen: false,
       audio: 0,
       bass: 0,
-      time: 0
+      time: 0,
+      clockText: "",
+      clockDate: "",
+      clockOn: false
     };
 
-    var instances = new Float32Array(0);
     var cols = 0;
     var rows = 0;
     var cellW = 8;
@@ -201,6 +455,15 @@
     var eyeR = 100;
     var eyeShiftX = 0;
     var eyeShiftY = 0;
+    var clockInstances = new Float32Array(0);
+    var clockCount = 0;
+    var clockBox = { left: 0, top: 0, right: 0, bottom: 0 };
+    var cellTex = gl.createTexture();
+    var cellFbo = gl.createFramebuffer();
+    var targetCols = 0;
+    var targetRows = 0;
+    var clockGlyph = {};
+    for (var gi = 0; gi < CLOCK.length; gi++) clockGlyph[CLOCK[gi]] = gi;
 
     function resize() {
       var dpr = Math.min(global.devicePixelRatio || 1, 2);
@@ -219,7 +482,81 @@
       eyeCx = canvas.width * 0.5 + eyeShiftX;
       eyeCy = canvas.height * 0.54 + eyeShiftY;
       eyeR = Math.min(canvas.width, canvas.height) * 0.46 * state.eyeScale;
-      instances = new Float32Array(cols * rows * 6);
+      if (targetCols !== cols || targetRows !== rows) {
+        targetCols = cols;
+        targetRows = rows;
+        gl.bindTexture(gl.TEXTURE_2D, cellTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, cellFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cellTex, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+      layoutClock();
+    }
+
+    function glyphOf(ch) {
+      if (clockGlyph[ch] !== undefined) return clockGlyph[ch];
+      return clockGlyph[" "] || 0;
+    }
+
+    function layoutClock() {
+      clockCount = 0;
+      if (!state.clockOn || !state.clockText) {
+        clockBox = { left: 0, top: 0, right: 0, bottom: 0 };
+        return;
+      }
+      var dpr0 = canvas.width / Math.max(1, canvas.clientWidth);
+      var ch = Math.max(18, Math.min(30, canvas.clientHeight * 0.038)) * dpr0;
+      var cw = ch / 1.45;
+      var lines = [state.clockText];
+      if (state.clockDate) lines.push(state.clockDate);
+      var maxLen = 0;
+      for (var li = 0; li < lines.length; li++) maxLen = Math.max(maxLen, lines[li].length);
+      var pad = Math.max(12, canvas.width * 0.016);
+      var top = state.transparent ? ch * 2.1 : pad;
+      var right = canvas.width - pad;
+      var left = right - maxLen * cw;
+      var need = maxLen * lines.length + 4;
+      if (clockInstances.length < need * 6) clockInstances = new Float32Array(need * 6);
+      var bright = [
+        Math.min(1, state.accent[0] * 0.28 + 0.78),
+        Math.min(1, state.accent[1] * 0.28 + 0.74),
+        Math.min(1, state.accent[2] * 0.28 + 0.74)
+      ];
+      var dim = [
+        Math.min(1, state.accent[0] * 0.62 + 0.32),
+        Math.min(1, state.accent[1] * 0.50 + 0.26),
+        Math.min(1, state.accent[2] * 0.50 + 0.26)
+      ];
+      for (var row = 0; row < lines.length; row++) {
+        var text = lines[row];
+        var rowLeft = right - text.length * cw;
+        var color = row === 0 ? bright : dim;
+        for (var i = 0; i < text.length; i++) {
+          var g = glyphOf(text[i]);
+          if (g === 0) continue;
+          var o = clockCount * 6;
+          clockInstances[o] = (rowLeft + i * cw) / cw;
+          clockInstances[o + 1] = (top + row * ch * 1.25) / ch;
+          clockInstances[o + 2] = g;
+          clockInstances[o + 3] = color[0];
+          clockInstances[o + 4] = color[1];
+          clockInstances[o + 5] = color[2];
+          clockCount++;
+        }
+      }
+      var dpr = canvas.width / Math.max(1, canvas.clientWidth);
+      clockBox = {
+        left: left / dpr,
+        top: top / dpr,
+        right: right / dpr,
+        bottom: (top + lines.length * ch * 1.2) / dpr
+      };
+      state.clockCell = [cw, ch];
     }
 
     function setCursor(x, y) {
@@ -248,161 +585,6 @@
       if (jump > 0.18) state.glitch = Math.min(1, state.glitch + jump);
     }
 
-    function lidCurves(ax, open, gazePitch) {
-      var corner = -gazePitch * 0.10;
-      var arch = Math.pow(Math.max(0, 1 - ax * ax / 1.55), 0.72);
-      var upper = corner - open * 0.78 * arch - 0.02;
-      var lower = corner + open * 0.64 * arch + 0.01;
-      return { upper: upper, lower: lower, arch: arch };
-    }
-
-    function shade(ax, ay, t) {
-      var lids = lidCurves(ax, state.lid, state.pitch);
-      var inside = Math.abs(ax) < 1.28 && ay > lids.upper && ay < lids.lower;
-      var r = 0;
-      var g = 0;
-      var b = 0;
-      var lum = 0;
-
-      if (!inside) {
-        var distEye = Math.hypot(ax, ay);
-        var skin = fbm(ax * 2.4 + 3.1, ay * 2.6 - 1.7);
-        var near = 1 - smooth(0.95, 1.7, distEye);
-        var lidEdge = 0;
-        if (Math.abs(ax) < 1.34) {
-          lidEdge = Math.max(
-            1 - smooth(0.0, 0.07, Math.abs(ay - lids.upper)),
-            1 - smooth(0.0, 0.055, Math.abs(ay - lids.lower))
-          );
-        }
-        var lash = 0;
-        if (ay < lids.upper && ay > lids.upper - 0.28 && Math.abs(ax) < 1.2) {
-          var strand = Math.abs(Math.sin(ax * 26.0 + noise(ax * 8.0, 2.2) * 2.0));
-          lash = smooth(0.55, 0.92, strand) * (1 - smooth(0.0, 0.28, lids.upper - ay));
-        }
-        var brow = ay < lids.upper ? smooth(lids.upper - 0.55, lids.upper - 0.08, ay) : 0;
-        var under = ay > lids.lower ? 1 - smooth(lids.lower, lids.lower + 0.28, ay) : 0;
-        lum = skin * 0.18 * near;
-        lum *= 1 - brow * 0.55;
-        lum *= 1 - under * 0.35;
-        if (lidEdge > 0.35 || lash > 0.45) {
-          lum = 0.06;
-          r = state.accent[0] * 0.22;
-          g = state.accent[1] * 0.22;
-          b = state.accent[2] * 0.22;
-        } else if (lum > 0.04) {
-          r = state.accent[0] * (0.42 + skin * 0.28);
-          g = state.accent[1] * (0.42 + skin * 0.28);
-          b = state.accent[2] * (0.42 + skin * 0.28);
-        }
-        if (!state.transparent) {
-          var field = fbm(ax * 1.3 + t * 0.015, ay * 1.3);
-          var far = smooth(1.35, 2.4, distEye);
-          var dust = field * 0.035 * far * smooth(0.55, 1.0, field);
-          if (dust > lum) {
-            lum = dust;
-            r = state.accent[0] * 0.55;
-            g = state.accent[1] * 0.55;
-            b = state.accent[2] * 0.55;
-          }
-        }
-        return { lum: lum, r: r, g: g, b: b };
-      }
-
-      var rr = ax * ax + ay * ay;
-      var nz = rr < 1.05 ? Math.sqrt(Math.max(0, 1.05 - rr)) : 0;
-      var nx = ax;
-      var ny = ay;
-      var cy = Math.cos(state.yaw);
-      var sy = Math.sin(state.yaw);
-      var cp = Math.cos(state.pitch);
-      var sp = Math.sin(state.pitch);
-      var x1 = nx * cy + nz * sy;
-      var z1 = -nx * sy + nz * cy;
-      var y1 = ny * cp - z1 * sp;
-      var z2 = ny * sp + z1 * cp;
-      var u = x1 / Math.max(0.35, z2 + 0.85);
-      var v = y1 / Math.max(0.35, z2 + 0.85);
-      var rad = Math.hypot(u, v);
-      var ang = Math.atan2(v, u);
-        var pupilR = 0.145 * state.pupil;
-      var irisR = 0.46;
-
-      var pupilEdge = smooth(pupilR - 0.01, pupilR + 0.02, rad);
-      if (rad < pupilR - 0.01) {
-        lum = 0.012;
-        r = state.accent[0] * 0.06;
-        g = state.accent[1] * 0.06;
-        b = state.accent[2] * 0.06;
-      } else if (rad < irisR) {
-        var wobble = fbm(Math.cos(ang) * 2.4 + 1.7, Math.sin(ang) * 2.4 + rad * 3.0);
-        var fiber = 0.5 + 0.5 * Math.sin(ang * 38.0 + wobble * 5.5 + rad * 6.0);
-        fiber = Math.pow(fiber, 1.35);
-        var fineFiber = 0.5 + 0.5 * Math.sin(ang * 74.0 - wobble * 3.0 + rad * 11.0);
-        var crypt = smooth(0.58, 0.86, fbm(Math.cos(ang) * 7.0, Math.sin(ang) * 7.0 + rad * 5.0));
-        var depth = smooth(pupilR, irisR, rad);
-        var collarette = Math.exp(-Math.pow((rad - pupilR - 0.045) * 16.0, 2.0));
-        var body = 0.30 + fiber * 0.30 + fineFiber * 0.08 + depth * 0.10;
-        body -= crypt * 0.12;
-        body += collarette * 0.07;
-        body *= 0.78 + 0.22 * wobble;
-        var limbus = smooth(irisR - 0.09, irisR - 0.01, rad);
-        body *= 1 - limbus * 0.62;
-        body += state.pulse * 0.08;
-        lum = clamp(body, 0.10, 0.86);
-        var warm = 0.55 + fiber * 0.25 + collarette * 0.08;
-        r = Math.min(1, state.accent[0] * (0.72 + lum * 0.85) * warm + 0.04);
-        g = Math.min(1, state.accent[1] * (0.55 + lum * 0.55) + 0.015);
-        b = Math.min(1, state.accent[2] * (0.52 + lum * 0.45) + 0.012);
-        if (pupilEdge < 1) {
-          lum = lerp(0.02, lum, pupilEdge);
-          r = lerp(state.accent[0] * 0.06, r, pupilEdge);
-          g = lerp(state.accent[1] * 0.06, g, pupilEdge);
-          b = lerp(state.accent[2] * 0.06, b, pupilEdge);
-        }
-      } else {
-        var shadeS = 0.92 - rad * 0.18 - (1 - nz) * 0.12;
-        var vein = Math.pow(Math.abs(Math.sin(ang * 8.0 + Math.sin(rad * 13.0) * 1.3)), 34.0);
-        var fineVein = Math.pow(Math.abs(Math.sin(ang * 19.0 - Math.cos(rad * 17.0) * 1.1)), 42.0);
-        vein = Math.max(vein, fineVein * 0.72) * smooth(irisR + 0.01, irisR + 0.16, rad);
-        lum = clamp(shadeS, 0.22, 0.86);
-        var limb = smooth(irisR, irisR + 0.08, rad);
-        lum *= 0.78 + 0.22 * limb;
-        if (vein > 0.42) {
-          lum = 0.40 + vein * 0.12;
-          r = Math.min(1, state.accent[0] * 0.78 + 0.04);
-          g = Math.min(1, state.accent[1] * 0.78 + 0.04);
-          b = Math.min(1, state.accent[2] * 0.78 + 0.04);
-        } else {
-          r = Math.min(1, 0.74 + state.accent[0] * 0.22);
-          g = Math.min(1, 0.74 + state.accent[1] * 0.22);
-          b = Math.min(1, 0.74 + state.accent[2] * 0.22);
-        }
-      }
-
-      var gx1 = ax + 0.16 - state.yaw * 0.25;
-      var gy1 = ay - 0.14 - state.pitch * 0.22;
-      var gx2 = ax - 0.22 - state.yaw * 0.18;
-      var gy2 = ay + 0.10 - state.pitch * 0.16;
-      var glint = Math.exp(-(gx1 * gx1 + gy1 * gy1) / 0.006) + 0.55 * Math.exp(-(gx2 * gx2 + gy2 * gy2) / 0.0022);
-      if (glint > 0.35) {
-        lum = Math.max(lum, Math.min(1, glint));
-        r = Math.min(1, 0.82 + state.accent[0] * 0.18);
-        g = Math.min(1, 0.82 + state.accent[1] * 0.18);
-        b = Math.min(1, 0.82 + state.accent[2] * 0.18);
-      }
-
-      return shadeFinish(lum, r, g, b, lids, ax, ay);
-    }
-
-    function shadeFinish(lum, r, g, b, lids, ax, ay) {
-      var lidShade = smooth(lids.upper, lids.upper + 0.16, ay) * smooth(lids.lower, lids.lower - 0.10, ay);
-      var cornerShade = smooth(1.22, 0.72, Math.abs(ax));
-      lum *= 0.28 + 0.72 * lidShade;
-      lum *= 0.82 + 0.18 * cornerShade;
-      return { lum: lum, r: r, g: g, b: b };
-    }
-
     function step(dt, now) {
       state.time = now;
       var idle = state.cursorSeen ? now - state.lastMove : 0;
@@ -423,7 +605,7 @@
       var dy = (ty - eyeCy) / Math.max(40, eyeR);
       var sacc = idle > 5.5 ? 0 : 0.012 * Math.sin(now * 2.3);
       var desYaw = clamp(dx * 0.42 + sacc, -0.72, 0.72);
-      var desPitch = clamp(-dy * 0.34, -0.5, 0.5);
+      var desPitch = clamp(dy * 0.34, -0.5, 0.5);
       var stiff = 64;
       var damp = 14;
       state.vyaw += ((desYaw - state.yaw) * stiff - state.vyaw * damp) * dt;
@@ -437,7 +619,7 @@
 
       if (state.blink < 0 && now > state.nextBlink) {
         state.blink = 0;
-        state.nextBlink = now + 4.5 + hash(now, 2.2) * 4.5;
+        state.nextBlink = now + 4.5 + Math.random() * 4.5;
       }
       var blinkAmt = 0;
       if (state.blink >= 0) {
@@ -448,7 +630,7 @@
         else if (u < 1) blinkAmt = Math.sin((1 - (u - 0.5) / 0.5) * Math.PI * 0.5);
         else state.blink = -1;
       }
-      var sleepy = idle > 18 ? smooth(18, 26, idle) * 0.42 : 0;
+      var sleepy = idle > 18 ? clamp((idle - 18) / 8, 0, 1) * 0.42 : 0;
       var focus = prox * 0.10 + state.pulse * 0.06;
       var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus);
       state.lid += (desLid - state.lid) * Math.min(1, dt * 14);
@@ -456,57 +638,76 @@
       state.glitch = Math.max(0, state.glitch - dt * 2.8);
     }
 
-    function draw() {
-      var count = 0;
-      var t = state.time;
-      for (var row = 0; row < rows; row++) {
-        var shift = 0;
-        if (state.glitch > 0.08 && ((row * 17 + ((t * 30) | 0)) % 11) < state.glitch * 4) {
-          shift = (((row * 13 + ((t * 40) | 0)) % 7) - 3);
-        }
-        for (var col = 0; col < cols; col++) {
-          var srcCol = col - shift;
-          if (srcCol < 0) srcCol += cols;
-          if (srcCol >= cols) srcCol -= cols;
-          var px = originX + (srcCol + 0.5) * cellW;
-          var py = originY + (row + 0.5) * cellH;
-          var ax = (px - eyeCx) / eyeR;
-          var ay = (py - eyeCy) / eyeR;
-          var s = shade(ax, ay, t);
-          var grain = (hash(col * 0.37, row * 0.51) - 0.5) * 0.02;
-          var lum = clamp(s.lum + grain + state.glitch * 0.05, 0, 1);
-          if (lum < 0.08) continue;
-          var glyph = Math.max(1, Math.min(RAMP.length - 1, (lum * (RAMP.length - 1)) | 0));
-          var i = count * 6;
-          instances[i] = col;
-          instances[i + 1] = row;
-          instances[i + 2] = glyph;
-          instances[i + 3] = s.r;
-          instances[i + 4] = s.g;
-          instances[i + 5] = s.b;
-          count++;
-        }
-      }
+    function drawClock() {
+      if (!clockCount) return;
+      var cell = state.clockCell || [cellW, cellH];
+      gl.useProgram(clockProg);
+      gl.bindVertexArray(clockVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+      gl.bufferData(gl.ARRAY_BUFFER, clockInstances.subarray(0, clockCount * 6), gl.DYNAMIC_DRAW);
+      gl.uniform2f(cu.resolution, canvas.width, canvas.height);
+      gl.uniform2f(cu.cell, cell[0], cell[1]);
+      gl.uniform2f(cu.origin, 0, 0);
+      gl.uniform1f(cu.glyphCount, CLOCK.length);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, clockAtlas);
+      gl.uniform1i(cu.atlas, 0);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, clockCount);
+      gl.bindVertexArray(null);
+    }
 
+    function draw() {
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cellFbo);
+      gl.viewport(0, 0, cols, rows);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(eyeProg);
+      gl.bindVertexArray(eyeVao);
+      gl.uniform2f(eu.resolution, canvas.width, canvas.height);
+      gl.uniform2f(eu.cell, cellW, cellH);
+      gl.uniform2f(eu.origin, originX, originY);
+      gl.uniform2f(eu.eye, eyeCx, eyeCy);
+      gl.uniform1f(eu.eyeR, eyeR);
+      gl.uniform1f(eu.yaw, state.yaw);
+      gl.uniform1f(eu.pitch, state.pitch);
+      gl.uniform1f(eu.lid, state.lid);
+      gl.uniform1f(eu.pupil, state.pupil);
+      gl.uniform1f(eu.pulse, state.pulse);
+      gl.uniform1f(eu.glitch, state.glitch);
+      gl.uniform1f(eu.time, state.time);
+      gl.uniform1f(eu.glyphCount, RAMP.length);
+      gl.uniform3f(eu.accent, state.accent[0], state.accent[1], state.accent[2]);
+      gl.uniform1f(eu.transparent, state.transparent ? 1 : 0);
+      gl.uniform1f(eu.rows, rows);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       if (state.transparent) gl.clearColor(0, 0, 0, 0);
-      else gl.clearColor(0.015, 0.012, 0.014, 1);
+      else gl.clearColor(0.02, 0.014, 0.016, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(asciiProg);
+      gl.uniform2f(au.resolution, canvas.width, canvas.height);
+      gl.uniform2f(au.cell, cellW, cellH);
+      gl.uniform2f(au.origin, originX, originY);
+      gl.uniform1f(au.glyphCount, RAMP.length);
+      gl.uniform1f(au.glitch, state.glitch);
+      gl.uniform1f(au.time, state.time);
+      gl.uniform1f(au.transparent, state.transparent ? 1 : 0);
+      gl.uniform1f(au.cols, cols);
+      gl.uniform1f(au.rows, rows);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, cellTex);
+      gl.uniform1i(au.cells, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, eyeAtlas);
+      gl.uniform1i(au.atlas, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindVertexArray(null);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.useProgram(prog);
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-      gl.bufferData(gl.ARRAY_BUFFER, instances.subarray(0, count * 6), gl.DYNAMIC_DRAW);
-      gl.uniform2f(uResolution, canvas.width, canvas.height);
-      gl.uniform2f(uCell, cellW, cellH);
-      gl.uniform2f(uOrigin, originX, originY);
-      gl.uniform1f(uGlyphCount, RAMP.length);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.uniform1i(uAtlas, 0);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
-      gl.bindVertexArray(null);
+      drawClock();
     }
 
     resize();
@@ -517,6 +718,15 @@
       blink: blinkNow,
       pulse: pulse,
       setAudio: setAudio,
+      setClock: function (text, date, on) {
+        state.clockText = text || "";
+        state.clockDate = date || "";
+        state.clockOn = !!on;
+        layoutClock();
+      },
+      clockBox: function () {
+        return clockBox;
+      },
       setCols: function (n) {
         state.cols = clamp(n | 0, 120, 480);
         resize();
@@ -527,6 +737,7 @@
       },
       setAccent: function (rgb) {
         state.accent = rgb;
+        layoutClock();
       },
       setEyeShift: function (x, y) {
         var dpr = canvas.width / Math.max(1, canvas.clientWidth);

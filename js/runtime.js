@@ -85,8 +85,8 @@
       eye.setCols(Number(settings.cols));
       eye.setEyeScale(Number(settings.eyeScale));
       eye.setAccent(hexToRgb(settings.accent));
-      clockEl.hidden = !settings.clock;
-      dateEl.hidden = !settings.date;
+      if (clockEl) clockEl.hidden = true;
+      if (dateEl) dateEl.hidden = !settings.date;
       document.documentElement.style.setProperty("--accent", settings.accent);
       if (global.overlayHost) {
         global.overlayHost.setOpacity(Number(settings.opacity));
@@ -94,7 +94,7 @@
       }
       saveSettings(mode, settings);
       syncForm();
-      layoutClock();
+      tickClock();
     }
 
     function syncForm() {
@@ -117,14 +117,11 @@
 
     function layoutClock() {
       if (!settings.clock) {
+        eye.setClock("", "", false);
         eye.setEyeShift(0, 0);
         return;
       }
-      var minSide = Math.min(window.innerWidth, window.innerHeight);
-      var scale = Math.max(0.52, Math.min(1, minSide / 680));
-      clockEl.style.transform = "scale(" + scale.toFixed(3) + ")";
-      clockEl.style.transformOrigin = "top right";
-      var box = clockEl.getBoundingClientRect();
+      var box = eye.clockBox();
       var center = eye.eyeCenter();
       var eyeTop = center.y - center.r * 1.15;
       var overlaps = box.left < center.x + center.r * 1.2 && box.bottom + 8 > eyeTop;
@@ -135,14 +132,13 @@
 
     function tickClock() {
       var now = new Date();
-      timeEl.textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
-      timeEl.id = "clock-time";
-      secEl.textContent = pad(now.getSeconds());
-      secEl.classList.remove("pulse");
-      void secEl.offsetWidth;
-      secEl.classList.add("pulse");
       var days = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
-      dateEl.textContent = days[now.getDay()] + "  " + pad(now.getDate()) + "." + pad(now.getMonth() + 1);
+      var time = pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+      var date = settings.date ? days[now.getDay()] + " " + pad(now.getDate()) + "." + pad(now.getMonth() + 1) : "";
+      if (timeEl) timeEl.textContent = time;
+      if (dateEl) dateEl.textContent = date;
+      eye.setClock(time, date, !!settings.clock);
+      layoutClock();
     }
 
     function pointer(x, y) {
