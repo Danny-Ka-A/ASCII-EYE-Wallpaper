@@ -3,12 +3,13 @@
 
   var defaults = {
     accent: "#b81f2a",
-    cols: 260,
+    cols: 340,
     eyeScale: 0.95,
     opacity: 0.92,
     clock: true,
     date: true,
-    fps: 60,
+    fps: 165,
+    settingsVersion: 2,
     audio: true,
     clickThrough: false
   };
@@ -23,14 +24,19 @@
     var base = {};
     Object.keys(defaults).forEach(function (k) { base[k] = defaults[k]; });
     if (mode === "overlay") {
-      base.cols = 180;
+      base.cols = 220;
       base.eyeScale = 0.9;
-      base.fps = 30;
+      base.fps = 165;
     }
     var out = {};
     Object.keys(base).forEach(function (k) {
       out[k] = saved[k] === undefined ? base[k] : saved[k];
     });
+    if (saved.settingsVersion !== 2) {
+      out.fps = base.fps;
+      out.cols = Math.max(Number(out.cols) || base.cols, base.cols);
+      out.settingsVersion = 2;
+    }
     return out;
   }
 
@@ -88,6 +94,7 @@
       }
       saveSettings(mode, settings);
       syncForm();
+      layoutClock();
     }
 
     function syncForm() {
@@ -106,6 +113,24 @@
       document.getElementById("scale-val").textContent = Number(settings.eyeScale).toFixed(2);
       var opacityVal = document.getElementById("opacity-val");
       if (opacityVal) opacityVal.textContent = Number(settings.opacity).toFixed(2);
+    }
+
+    function layoutClock() {
+      if (!settings.clock) {
+        eye.setEyeShift(0, 0);
+        return;
+      }
+      var minSide = Math.min(window.innerWidth, window.innerHeight);
+      var scale = Math.max(0.52, Math.min(1, minSide / 680));
+      clockEl.style.transform = "scale(" + scale.toFixed(3) + ")";
+      clockEl.style.transformOrigin = "top right";
+      var box = clockEl.getBoundingClientRect();
+      var center = eye.eyeCenter();
+      var eyeTop = center.y - center.r * 1.15;
+      var overlaps = box.left < center.x + center.r * 1.2 && box.bottom + 8 > eyeTop;
+      var shift = overlaps ? Math.max(0, box.bottom + 10 - eyeTop) : 0;
+      var maxShift = Math.max(0, window.innerHeight - (center.y + center.r * 1.2) - 8);
+      eye.setEyeShift(0, Math.min(shift, maxShift));
     }
 
     function tickClock() {
@@ -129,12 +154,15 @@
       pointer(e.clientX, e.clientY);
     });
     window.addEventListener("pointerdown", function (e) {
-      if (e.target.closest && e.target.closest("#settings-form, #gear, #chrome")) return;
+      if (e.target.closest && e.target.closest("#settings-form, #gear, #chrome, #winbtns")) return;
       pointerDown = true;
       eye.pulse();
     });
     window.addEventListener("pointerup", function () { pointerDown = false; });
-    window.addEventListener("resize", function () { eye.resize(); });
+    window.addEventListener("resize", function () {
+      eye.resize();
+      layoutClock();
+    });
 
     if (global.overlayHost) {
       global.overlayHost.onCursor(function (p) {
@@ -203,8 +231,11 @@
     function frame(now) {
       requestAnimationFrame(frame);
       if (paused || document.hidden) return;
-      var minDelta = 1000 / Math.max(15, Number(settings.fps) || 60);
-      if (now - lastDraw < minDelta - 0.5) return;
+      var targetFps = Math.max(30, Number(settings.fps) || 165);
+      if (targetFps < 150) {
+        var minDelta = 1000 / targetFps;
+        if (now - lastDraw < minDelta - 0.5) return;
+      }
       var dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       lastDraw = now;

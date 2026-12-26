@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld("overlayHost", {
   setClickThrough: function (value) {
     ipcRenderer.send("overlay-click-through", value);
   },
+  minimize: function () {
+    ipcRenderer.send("overlay-minimize");
+  },
+  close: function () {
+    ipcRenderer.send("overlay-close");
+  },
   onCursor: function (cb) {
     ipcRenderer.on("overlay-cursor", function (_event, payload) {
       cb(payload);

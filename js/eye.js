@@ -95,15 +95,15 @@
   }
 
   function buildAtlas(ramp) {
-    var cellW = 28;
-    var cellH = 40;
+    var cellW = 36;
+    var cellH = 52;
     var canvas = document.createElement("canvas");
     canvas.width = cellW * ramp.length;
     canvas.height = cellH;
     var ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#fff";
-    ctx.font = "600 30px Consolas, 'Courier New', monospace";
+    ctx.font = "600 40px Consolas, 'Courier New', monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (var i = 0; i < ramp.length; i++) {
@@ -199,6 +199,8 @@
     var eyeCx = 0;
     var eyeCy = 0;
     var eyeR = 100;
+    var eyeShiftX = 0;
+    var eyeShiftY = 0;
 
     function resize() {
       var dpr = Math.min(global.devicePixelRatio || 1, 2);
@@ -214,8 +216,8 @@
       rows = Math.max(8, Math.ceil(canvas.height / cellH));
       originX = 0;
       originY = (canvas.height - rows * cellH) * 0.5;
-      eyeCx = canvas.width * (state.transparent ? 0.46 : 0.5);
-      eyeCy = canvas.height * (state.transparent ? 0.56 : 0.52);
+      eyeCx = canvas.width * 0.5 + eyeShiftX;
+      eyeCy = canvas.height * 0.54 + eyeShiftY;
       eyeR = Math.min(canvas.width, canvas.height) * 0.46 * state.eyeScale;
       instances = new Float32Array(cols * rows * 6);
     }
@@ -247,7 +249,7 @@
     }
 
     function lidCurves(ax, open, gazePitch) {
-      var corner = gazePitch * 0.08;
+      var corner = -gazePitch * 0.10;
       var arch = Math.pow(Math.max(0, 1 - ax * ax / 1.55), 0.72);
       var upper = corner - open * 0.78 * arch - 0.02;
       var lower = corner + open * 0.64 * arch + 0.01;
@@ -278,14 +280,20 @@
           var strand = Math.abs(Math.sin(ax * 26.0 + noise(ax * 8.0, 2.2) * 2.0));
           lash = smooth(0.55, 0.92, strand) * (1 - smooth(0.0, 0.28, lids.upper - ay));
         }
-        lum = skin * 0.22 * near;
+        var brow = ay < lids.upper ? smooth(lids.upper - 0.55, lids.upper - 0.08, ay) : 0;
+        var under = ay > lids.lower ? 1 - smooth(lids.lower, lids.lower + 0.28, ay) : 0;
+        lum = skin * 0.18 * near;
+        lum *= 1 - brow * 0.55;
+        lum *= 1 - under * 0.35;
         if (lidEdge > 0.35 || lash > 0.45) {
-          lum = 0.08;
-          r = 0.18; g = 0.05; b = 0.06;
-        } else if (lum > 0.045) {
-          r = 0.42 + skin * 0.18;
-          g = 0.16;
-          b = 0.16;
+          lum = 0.06;
+          r = state.accent[0] * 0.22;
+          g = state.accent[1] * 0.22;
+          b = state.accent[2] * 0.22;
+        } else if (lum > 0.04) {
+          r = state.accent[0] * (0.42 + skin * 0.28);
+          g = state.accent[1] * (0.42 + skin * 0.28);
+          b = state.accent[2] * (0.42 + skin * 0.28);
         }
         if (!state.transparent) {
           var field = fbm(ax * 1.3 + t * 0.015, ay * 1.3);
@@ -293,7 +301,9 @@
           var dust = field * 0.035 * far * smooth(0.55, 1.0, field);
           if (dust > lum) {
             lum = dust;
-            r = 0.38; g = 0.08; b = 0.10;
+            r = state.accent[0] * 0.55;
+            g = state.accent[1] * 0.55;
+            b = state.accent[2] * 0.55;
           }
         }
         return { lum: lum, r: r, g: g, b: b };
@@ -318,43 +328,55 @@
         var pupilR = 0.145 * state.pupil;
       var irisR = 0.46;
 
-      if (rad < pupilR) {
-        lum = 0.015;
-        r = 0.05; g = 0.01; b = 0.015;
+      var pupilEdge = smooth(pupilR - 0.01, pupilR + 0.02, rad);
+      if (rad < pupilR - 0.01) {
+        lum = 0.012;
+        r = state.accent[0] * 0.06;
+        g = state.accent[1] * 0.06;
+        b = state.accent[2] * 0.06;
       } else if (rad < irisR) {
-        var fibers = Math.pow(Math.abs(Math.sin(ang * 18.0 + fbm(ang * 2.0, rad * 9.0) * 2.4)), 1.6);
-        var fine = Math.pow(Math.abs(Math.sin(ang * 42.0 - rad * 16.0)), 3.0);
-        var ring = Math.exp(-Math.pow((rad - irisR + 0.045) * 18.0, 2.0));
-        var coll = Math.exp(-Math.pow((rad - pupilR - 0.035) * 22.0, 2.0));
-        var body = 0.54 + fibers * 0.34 + fine * 0.12 + coll * 0.14;
-        body *= 1 - ring * 0.55;
-        body *= 0.72 + 0.28 * smooth(pupilR, irisR, rad);
-        body += state.pulse * 0.12;
-        lum = clamp(body, 0.08, 0.95);
-        var hot = fibers > 0.72 || coll > 0.55;
-        if (hot) {
-          r = 0.92; g = 0.78; b = 0.74;
-        } else {
-          r = Math.min(1, state.accent[0] * (0.85 + lum * 0.9));
-          g = Math.min(1, state.accent[1] * (0.7 + lum * 0.8) + 0.04);
-          b = Math.min(1, state.accent[2] * (0.7 + lum * 0.8) + 0.04);
-        }
-        if (rad > irisR - 0.03) {
-          lum *= 0.35;
-          r = state.accent[0] * 0.45;
-          g = state.accent[1] * 0.3;
-          b = state.accent[2] * 0.3;
+        var wobble = fbm(Math.cos(ang) * 2.4 + 1.7, Math.sin(ang) * 2.4 + rad * 3.0);
+        var fiber = 0.5 + 0.5 * Math.sin(ang * 38.0 + wobble * 5.5 + rad * 6.0);
+        fiber = Math.pow(fiber, 1.35);
+        var fineFiber = 0.5 + 0.5 * Math.sin(ang * 74.0 - wobble * 3.0 + rad * 11.0);
+        var crypt = smooth(0.58, 0.86, fbm(Math.cos(ang) * 7.0, Math.sin(ang) * 7.0 + rad * 5.0));
+        var depth = smooth(pupilR, irisR, rad);
+        var collarette = Math.exp(-Math.pow((rad - pupilR - 0.045) * 16.0, 2.0));
+        var body = 0.30 + fiber * 0.30 + fineFiber * 0.08 + depth * 0.10;
+        body -= crypt * 0.12;
+        body += collarette * 0.07;
+        body *= 0.78 + 0.22 * wobble;
+        var limbus = smooth(irisR - 0.09, irisR - 0.01, rad);
+        body *= 1 - limbus * 0.62;
+        body += state.pulse * 0.08;
+        lum = clamp(body, 0.10, 0.86);
+        var warm = 0.55 + fiber * 0.25 + collarette * 0.08;
+        r = Math.min(1, state.accent[0] * (0.72 + lum * 0.85) * warm + 0.04);
+        g = Math.min(1, state.accent[1] * (0.55 + lum * 0.55) + 0.015);
+        b = Math.min(1, state.accent[2] * (0.52 + lum * 0.45) + 0.012);
+        if (pupilEdge < 1) {
+          lum = lerp(0.02, lum, pupilEdge);
+          r = lerp(state.accent[0] * 0.06, r, pupilEdge);
+          g = lerp(state.accent[1] * 0.06, g, pupilEdge);
+          b = lerp(state.accent[2] * 0.06, b, pupilEdge);
         }
       } else {
         var shadeS = 0.92 - rad * 0.18 - (1 - nz) * 0.12;
-        var vein = Math.pow(Math.abs(Math.sin(ang * 7.0 + Math.sin(rad * 11.0) * 1.6)), 14.0);
-        vein *= smooth(irisR, irisR + 0.22, rad);
+        var vein = Math.pow(Math.abs(Math.sin(ang * 8.0 + Math.sin(rad * 13.0) * 1.3)), 34.0);
+        var fineVein = Math.pow(Math.abs(Math.sin(ang * 19.0 - Math.cos(rad * 17.0) * 1.1)), 42.0);
+        vein = Math.max(vein, fineVein * 0.72) * smooth(irisR + 0.01, irisR + 0.16, rad);
         lum = clamp(shadeS, 0.22, 0.86);
-        if (vein > 0.35) {
-          lum = 0.34 + vein * 0.2;
-          r = 0.62; g = 0.16; b = 0.18;
+        var limb = smooth(irisR, irisR + 0.08, rad);
+        lum *= 0.78 + 0.22 * limb;
+        if (vein > 0.42) {
+          lum = 0.40 + vein * 0.12;
+          r = Math.min(1, state.accent[0] * 0.78 + 0.04);
+          g = Math.min(1, state.accent[1] * 0.78 + 0.04);
+          b = Math.min(1, state.accent[2] * 0.78 + 0.04);
         } else {
-          r = 0.90; g = 0.88; b = 0.86;
+          r = Math.min(1, 0.74 + state.accent[0] * 0.22);
+          g = Math.min(1, 0.74 + state.accent[1] * 0.22);
+          b = Math.min(1, 0.74 + state.accent[2] * 0.22);
         }
       }
 
@@ -365,11 +387,19 @@
       var glint = Math.exp(-(gx1 * gx1 + gy1 * gy1) / 0.006) + 0.55 * Math.exp(-(gx2 * gx2 + gy2 * gy2) / 0.0022);
       if (glint > 0.35) {
         lum = Math.max(lum, Math.min(1, glint));
-        r = 0.96; g = 0.94; b = 0.92;
+        r = Math.min(1, 0.82 + state.accent[0] * 0.18);
+        g = Math.min(1, 0.82 + state.accent[1] * 0.18);
+        b = Math.min(1, 0.82 + state.accent[2] * 0.18);
       }
 
-      var lidShade = smooth(lids.upper, lids.upper + 0.10, ay) * smooth(lids.lower, lids.lower - 0.08, ay);
-      lum *= 0.35 + 0.65 * lidShade;
+      return shadeFinish(lum, r, g, b, lids, ax, ay);
+    }
+
+    function shadeFinish(lum, r, g, b, lids, ax, ay) {
+      var lidShade = smooth(lids.upper, lids.upper + 0.16, ay) * smooth(lids.lower, lids.lower - 0.10, ay);
+      var cornerShade = smooth(1.22, 0.72, Math.abs(ax));
+      lum *= 0.28 + 0.72 * lidShade;
+      lum *= 0.82 + 0.18 * cornerShade;
       return { lum: lum, r: r, g: g, b: b };
     }
 
@@ -393,7 +423,7 @@
       var dy = (ty - eyeCy) / Math.max(40, eyeR);
       var sacc = idle > 5.5 ? 0 : 0.012 * Math.sin(now * 2.3);
       var desYaw = clamp(dx * 0.42 + sacc, -0.72, 0.72);
-      var desPitch = clamp(dy * 0.34, -0.5, 0.5);
+      var desPitch = clamp(-dy * 0.34, -0.5, 0.5);
       var stiff = 64;
       var damp = 14;
       state.vyaw += ((desYaw - state.yaw) * stiff - state.vyaw * damp) * dt;
@@ -419,7 +449,8 @@
         else state.blink = -1;
       }
       var sleepy = idle > 18 ? smooth(18, 26, idle) * 0.42 : 0;
-      var desLid = (1 - blinkAmt) * (1 - sleepy);
+      var focus = prox * 0.10 + state.pulse * 0.06;
+      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus);
       state.lid += (desLid - state.lid) * Math.min(1, dt * 14);
       state.pulse = Math.max(0, state.pulse - dt * 2.4);
       state.glitch = Math.max(0, state.glitch - dt * 2.8);
@@ -442,7 +473,7 @@
           var ax = (px - eyeCx) / eyeR;
           var ay = (py - eyeCy) / eyeR;
           var s = shade(ax, ay, t);
-          var grain = (hash(col * 0.37, row * 0.51) - 0.5) * 0.05;
+          var grain = (hash(col * 0.37, row * 0.51) - 0.5) * 0.02;
           var lum = clamp(s.lum + grain + state.glitch * 0.05, 0, 1);
           if (lum < 0.08) continue;
           var glyph = Math.max(1, Math.min(RAMP.length - 1, (lum * (RAMP.length - 1)) | 0));
@@ -487,7 +518,7 @@
       pulse: pulse,
       setAudio: setAudio,
       setCols: function (n) {
-        state.cols = clamp(n | 0, 120, 420);
+        state.cols = clamp(n | 0, 120, 480);
         resize();
       },
       setEyeScale: function (n) {
@@ -496,6 +527,12 @@
       },
       setAccent: function (rgb) {
         state.accent = rgb;
+      },
+      setEyeShift: function (x, y) {
+        var dpr = canvas.width / Math.max(1, canvas.clientWidth);
+        eyeShiftX = x * dpr;
+        eyeShiftY = y * dpr;
+        resize();
       },
       frame: function (dt, now) {
         step(dt, now);

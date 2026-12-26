@@ -43,7 +43,7 @@ function createWindow() {
     alwaysOnTop: !wallpaperMode,
     resizable: true,
     hasShadow: false,
-    skipTaskbar: !wallpaperMode,
+    skipTaskbar: false,
     fullscreen: wallpaperMode,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -170,6 +170,14 @@ ipcMain.on("overlay-opacity", function (_e, value) {
 ipcMain.on("overlay-click-through", function (_e, value) {
   clickThrough = !!value;
   if (win && !wallpaperMode) win.setIgnoreMouseEvents(clickThrough, { forward: true });
+});
+
+ipcMain.on("overlay-minimize", function () {
+  if (win && !wallpaperMode) win.minimize();
+});
+
+ipcMain.on("overlay-close", function () {
+  app.quit();
 });
 
 app.on("window-all-closed", function () {
