@@ -430,12 +430,13 @@
     "      lum *= 0.38 + 0.62 * limb;",
     "      float wet = sm(0.25, 0.92, nz) * 0.05;",
     "      lum = clamp(lum + wet, 0.0, 1.0);",
-    "      if (vein > 0.46) {",
+    "      float veinGate = mix(0.46, 0.20, clamp(uVessel, 0.0, 1.0));",
+    "      if (vein > veinGate) {",
     "        lum = mix(lum, 0.36 + vein * 0.10, 0.58);",
     "        colr = min(vec3(1.0), uAccent * 0.55 + vec3(0.18, 0.07, 0.06));",
     "        if (uVessel > 0.02) {",
-    "          lum = mix(lum, min(1.0, lum + 0.34), uVessel);",
-    "          colr = mix(colr, min(vec3(1.0), uAccent * 1.05 + vec3(0.28, 0.08, 0.06)), uVessel * 0.82);",
+    "          lum = mix(lum, 0.96, uVessel);",
+    "          colr = mix(colr, vec3(1.0, 0.34, 0.28), uVessel);",
     "        }",
     "      } else {",
     "        vec3 scleraDeep = vec3(0.24, 0.18, 0.18) + uAccent * 0.05;",
@@ -455,6 +456,11 @@
     "        float warmHue = sat((tint.r - max(tint.g, tint.b)) * 1.5);",
     "        colr = mix(dot(colr, vec3(0.3333)) * mix(vec3(1.0), tint, 0.14), colr, warmHue);",
     "        colr = mix(colr, scleraWarm, sm(-0.96, -1.26, ax) * 0.38);",
+    "        if (uVessel > 0.02) {",
+    "          float flush = uVessel * sm(irisR + 0.02, irisR + 0.16, rad) * (1.0 - sm(1.02, 1.30, rad));",
+    "          lum = mix(lum, 0.78, flush * 0.35);",
+    "          colr = mix(colr, vec3(0.92, 0.28, 0.24), flush * 0.72);",
+    "        }",
     "      }",
     "    }",
     "    float gx1 = ax + 0.16 - uYaw * 0.25;",
@@ -812,6 +818,7 @@
       holdLidUntil: 0,
       liftLidUntil: 0,
       vessel: 0,
+      vesselHoldUntil: 0,
       audioGain: 1,
       pulse: 0,
       glitch: 0,
@@ -1002,7 +1009,10 @@
       if (name === "double") startBlink("double");
       else if (name === "slow") startBlink("slow");
       else if (name === "glance" && state.clockOn && clockCount) state.glanceUntil = now + 1.35;
-      else if (name === "vessels") state.vessel = Math.max(state.vessel, 0.48);
+      else if (name === "vessels") {
+        state.vessel = 1;
+        state.vesselHoldUntil = now + 1.6;
+      }
       else if (name === "vhs") {
         state.vhsAge = 0;
         state.vhsStrong = true;
@@ -1015,7 +1025,8 @@
         state.copyOn[1] = state.copyOn[2] = state.copyOn[3] = 0;
         state.nextCopies = now + 90 + Math.random() * 70;
       } else if (name === "night") {
-        state.nightPreviewUntil = now + 4;
+        state.nightPreviewUntil = now + 6;
+        state.lid = Math.min(state.lid, 0.58);
       }
     }
 
@@ -1040,7 +1051,8 @@
         state.pulse = Math.max(state.pulse, 0.45);
       } else if (kind === "track") {
         startBlink("normal");
-        state.vessel = Math.max(state.vessel, 0.72);
+        state.vessel = 1;
+        state.vesselHoldUntil = now + 1.6;
       }
     }
 
@@ -1050,7 +1062,10 @@
       var nextBass = clamp(bass * gain, 0, 1.6);
       var jump = nextBass - state.bass;
       state.bass = nextBass;
-      if (jump > 0.14) state.vessel = Math.min(1, Math.max(state.vessel, 0.42 + jump));
+      if (jump > 0.14) {
+        state.vessel = 1;
+        state.vesselHoldUntil = Math.max(state.vesselHoldUntil, state.time + 0.7);
+      }
       if (state.audio > 0.34) state.glitch = Math.max(state.glitch, Math.min(0.9, (state.audio - 0.22) * 0.85));
     }
 
@@ -1136,14 +1151,16 @@
       var sleepy = idle > 18 ? clamp((idle - 18) / 8, 0, 1) * 0.42 : 0;
       var focus = prox * 0.10 + state.pulse * 0.06;
       var night = nightWeight();
-      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus) * (1 - night * 0.16);
+      if (state.nightPreviewUntil > now) night = 1;
+      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus) * (1 - night * 0.42);
       if (state.holdLidUntil > now) desLid = Math.min(desLid, 0.74);
       desLid += state.audio * 0.08;
       if (state.liftLidUntil > now) desLid += 0.06;
       desLid = clamp(desLid, 0, 1.08);
       state.lid += (desLid - state.lid) * Math.min(1, dt * 14);
       state.pulse = Math.max(0, state.pulse - dt * 2.4);
-      state.vessel = Math.max(0, state.vessel - dt * 2.1);
+      if (state.vesselHoldUntil > now) state.vessel = 1;
+      else state.vessel = Math.max(0, state.vessel - dt * 0.8);
       state.glitch = Math.max(0, state.glitch - dt * 2.8);
       if (state.nextVhs <= 0) state.nextVhs = now + 5;
       if (state.vhsAge < 0 && now >= state.nextVhs) {

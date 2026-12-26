@@ -10,7 +10,6 @@ let tray = null;
 let watch = null;
 let settingsOpen = false;
 let overlayOpacity = 0.92;
-const idleOpacity = 0.28;
 let lastClick = 0;
 let audioProc = null;
 let senseProc = null;
@@ -75,9 +74,8 @@ function overlayActive() {
 
 function applyOverlayMode() {
   if (!win || wallpaperMode) return;
-  const active = overlayActive();
-  win.setOpacity(active ? overlayOpacity : idleOpacity);
-  win.setIgnoreMouseEvents(!active, { forward: true });
+  win.setOpacity(overlayOpacity);
+  win.setIgnoreMouseEvents(!overlayActive(), { forward: true });
 }
 
 function setOverlayVisible(visible) {
