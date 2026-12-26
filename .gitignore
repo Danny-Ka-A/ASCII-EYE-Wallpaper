@@ -1,5 +1,6 @@
 node_modules/
 native/DesktopWatch.exe
+native/SystemSense.exe
 overlay-console.log
 *.log
 .DS_Store

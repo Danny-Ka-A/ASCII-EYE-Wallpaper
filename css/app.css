@@ -149,7 +149,9 @@ body.overlay #clock {
   position: absolute;
   left: 14px;
   bottom: 56px;
-  width: 240px;
+  width: 280px;
+  max-height: calc(100% - 78px);
+  overflow: auto;
   padding: 12px;
   background: rgba(8, 6, 8, 0.88);
   border: 1px solid rgba(243, 236, 232, 0.14);
@@ -170,3 +172,26 @@ body.overlay #clock {
 
 #settings-form input[type="range"] { width: 110px; }
 #settings-form .row { display: flex; align-items: center; gap: 6px; }
+
+#settings-form .debug {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+#settings-form .debug span {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#settings-form .debug button {
+  border: 1px solid rgba(243, 236, 232, 0.16);
+  background: rgba(243, 236, 232, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  padding: 6px 4px;
+  cursor: pointer;
+}

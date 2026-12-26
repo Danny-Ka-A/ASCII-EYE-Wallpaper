@@ -22,5 +22,10 @@ contextBridge.exposeInMainWorld("overlayHost", {
     ipcRenderer.on("overlay-audio", function (_event, payload) {
       cb(payload);
     });
+  },
+  onSense: function (cb) {
+    ipcRenderer.on("overlay-sense", function (_event, payload) {
+      cb(payload);
+    });
   }
 });

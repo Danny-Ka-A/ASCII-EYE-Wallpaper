@@ -93,6 +93,7 @@
     "uniform float uLid;",
     "uniform float uPupil;",
     "uniform float uPulse;",
+    "uniform float uVessel;",
     "uniform float uGlitch;",
     "uniform float uVhs;",
     "uniform float uTime;",
@@ -100,6 +101,11 @@
     "uniform vec3 uAccent;",
     "uniform float uTransparent;",
     "uniform float uRows;",
+    "uniform float uCopyCount;",
+    "uniform float uCopyR;",
+    "uniform float uCopyPupil;",
+    "uniform vec2 uCopyPos[4];",
+    "uniform float uCopyOn[4];",
     "out vec4 outColor;",
     "float sat(float v){ return clamp(v, 0.0, 1.0); }",
     "float sm(float e0, float e1, float x){",
@@ -160,19 +166,19 @@
     "  halo = (1.0 - sm(width, width + cell.x * 1.5, f)) * along;",
     "  return (1.0 - sm(width, width + cell.x * 0.34, f)) * along;",
     "}",
-    "void main(){",
+    "vec4 shadeEye(vec2 eye, float eyeR, float pupil){",
     "  float col = floor(gl_FragCoord.x);",
     "  float row = uRows - 1.0 - floor(gl_FragCoord.y);",
     "  float cx = uOrigin.x + (col + 0.5) * uCell.x;",
     "  float cy = uOrigin.y + (row + 0.5) * uCell.y;",
-    "  float ax = (cx - uEye.x) / uEyeR;",
-    "  float ay = (cy - uEye.y) / uEyeR;",
+    "  float ax = (cx - eye.x) / eyeR;",
+    "  float ay = (cy - eye.y) / eyeR;",
     "  float upper; float lower; float taper;",
-    "  lidCurves(ax, clamp(uLid, 0.0, 1.0), upper, lower, taper);",
+    "  lidCurves(ax, clamp(uLid, 0.0, 1.08), upper, lower, taper);",
     "  float restUpper; float restLower; float restTaper;",
     "  lidCurves(ax, 1.0, restUpper, restLower, restTaper);",
-    "  float cellAx = max(uCell.x / max(uEyeR, 1.0), 0.004);",
-    "  float cellAy = max(uCell.y / max(uEyeR, 1.0), 0.012);",
+    "  float cellAx = max(uCell.x / max(eyeR, 1.0), 0.004);",
+    "  float cellAy = max(uCell.y / max(eyeR, 1.0), 0.012);",
     "  float midLid = (upper + lower) * 0.5;",
     "  bool inside = ax < 1.38 && ax > -1.44 && ay > upper && ay < lower;",
     "  float lum = 0.0;",
@@ -360,7 +366,7 @@
     "    float v = y1 / max(0.35, z2 + 0.85);",
     "    float rad = length(vec2(u, v));",
     "    float ang = atan(v, u);",
-    "    float pupilR = 0.145 * uPupil;",
+    "    float pupilR = 0.145 * pupil;",
     "    float irisR = 0.46;",
     "    float pupilEdge = sm(pupilR - 0.004, pupilR + 0.008, rad);",
     "    if (rad < pupilR) {",
@@ -427,6 +433,10 @@
     "      if (vein > 0.46) {",
     "        lum = mix(lum, 0.36 + vein * 0.10, 0.58);",
     "        colr = min(vec3(1.0), uAccent * 0.55 + vec3(0.18, 0.07, 0.06));",
+    "        if (uVessel > 0.02) {",
+    "          lum = mix(lum, min(1.0, lum + 0.34), uVessel);",
+    "          colr = mix(colr, min(vec3(1.0), uAccent * 1.05 + vec3(0.28, 0.08, 0.06)), uVessel * 0.82);",
+    "        }",
     "      } else {",
     "        vec3 scleraDeep = vec3(0.24, 0.18, 0.18) + uAccent * 0.05;",
     "        vec3 scleraShade = vec3(0.40, 0.34, 0.32) + uAccent * 0.05;",
@@ -508,7 +518,28 @@
     "  lum = sat(lum + grain + uGlitch * 0.05);",
     "  lum = pow(lum, 0.92);",
     "  if (lum < 0.030) lum = 0.0;",
-    "  outColor = vec4(colr, lum);",
+    "  return vec4(colr, lum);",
+    "}",
+    "void main(){",
+    "  float col = floor(gl_FragCoord.x);",
+    "  float row = uRows - 1.0 - floor(gl_FragCoord.y);",
+    "  float cx = uOrigin.x + (col + 0.5) * uCell.x;",
+    "  float cy = uOrigin.y + (row + 0.5) * uCell.y;",
+    "  vec4 shaded = shadeEye(uEye, uEyeR, uPupil);",
+    "  vec2 mainD = vec2((cx - uEye.x) / max(uEyeR, 1.0), (cy - uEye.y) / max(uEyeR, 1.0));",
+    "  bool onMain = length(mainD) < 1.28 && shaded.a > 0.05;",
+    "  for (int i = 0; i < 4; i++) {",
+    "    if (float(i) >= uCopyCount || uCopyOn[i] < 0.02 || onMain) continue;",
+    "    vec2 d = vec2((cx - uCopyPos[i].x) / max(uCopyR, 1.0), (cy - uCopyPos[i].y) / max(uCopyR, 1.0));",
+    "    if (abs(d.x) > 1.68 || abs(d.y) > 1.22) continue;",
+    "    vec4 copy = shadeEye(uCopyPos[i], uCopyR, uCopyPupil);",
+    "    float fade = uCopyOn[i];",
+    "    if (copy.a > 0.028) {",
+    "      shaded.rgb = mix(shaded.rgb, copy.rgb, fade);",
+    "      shaded.a = max(shaded.a, copy.a * fade);",
+    "    }",
+    "  }",
+    "  outColor = shaded;",
     "}"
   ].join("\n");
 
@@ -711,13 +742,19 @@
       lid: gl.getUniformLocation(eyeProg, "uLid"),
       pupil: gl.getUniformLocation(eyeProg, "uPupil"),
       pulse: gl.getUniformLocation(eyeProg, "uPulse"),
+      vessel: gl.getUniformLocation(eyeProg, "uVessel"),
       glitch: gl.getUniformLocation(eyeProg, "uGlitch"),
       vhs: gl.getUniformLocation(eyeProg, "uVhs"),
       time: gl.getUniformLocation(eyeProg, "uTime"),
       glyphCount: gl.getUniformLocation(eyeProg, "uGlyphCount"),
       accent: gl.getUniformLocation(eyeProg, "uAccent"),
       transparent: gl.getUniformLocation(eyeProg, "uTransparent"),
-      rows: gl.getUniformLocation(eyeProg, "uRows")
+      rows: gl.getUniformLocation(eyeProg, "uRows"),
+      copyCount: gl.getUniformLocation(eyeProg, "uCopyCount"),
+      copyR: gl.getUniformLocation(eyeProg, "uCopyR"),
+      copyPupil: gl.getUniformLocation(eyeProg, "uCopyPupil"),
+      copyPos: gl.getUniformLocation(eyeProg, "uCopyPos[0]"),
+      copyOn: gl.getUniformLocation(eyeProg, "uCopyOn[0]")
     };
     var au = {
       resolution: gl.getUniformLocation(asciiProg, "uResolution"),
@@ -749,6 +786,15 @@
       eyeScale: opts.eyeScale || 0.78,
       accent: opts.accent || [0.72, 0.12, 0.16],
       transparent: !!opts.transparent,
+      copiesEnabled: !!opts.copies,
+      copyAge: -1,
+      copyStarted: 0,
+      copyCount: 0,
+      copyR: 40,
+      copyPos: new Float32Array(8),
+      copyOn: new Float32Array(4),
+      nextCopies: 0,
+      nightPreviewUntil: 0,
       yaw: 0,
       pitch: 0,
       vyaw: 0,
@@ -756,11 +802,22 @@
       pupil: 1,
       lid: 1,
       blink: -1,
+      blinkKind: "normal",
+      blinkDur: 0.28,
+      doubleLeft: 0,
+      blinkGapUntil: 0,
       nextBlink: 3.2,
+      nextEvent: 0,
+      glanceUntil: 0,
+      holdLidUntil: 0,
+      liftLidUntil: 0,
+      vessel: 0,
+      audioGain: 1,
       pulse: 0,
       glitch: 0,
       vhs: 0,
       vhsAge: -1,
+      vhsStrong: false,
       nextVhs: 0,
       lastMove: 0,
       idleSince: 0,
@@ -905,10 +962,19 @@
       state.cursorSeen = true;
       state.lastMove = state.time;
       state.idleSince = state.time;
+      state.glanceUntil = 0;
+    }
+
+    function startBlink(kind) {
+      if (state.blink >= 0 || state.blinkGapUntil > state.time) return;
+      state.blink = 0;
+      state.blinkKind = kind || "normal";
+      state.blinkDur = state.blinkKind === "slow" ? 0.78 : 0.28;
+      state.doubleLeft = state.blinkKind === "double" ? 1 : 0;
     }
 
     function blinkNow() {
-      if (state.blink < 0) state.blink = 0;
+      startBlink("normal");
     }
 
     function pulse() {
@@ -917,19 +983,95 @@
       blinkNow();
     }
 
+    function nightWeight() {
+      var d = new Date();
+      if (state.nightPreviewUntil > state.time) return 1;
+      var h = d.getHours() + d.getMinutes() / 60;
+      if (h >= 23) return Math.min(1, (h - 23) / 2);
+      if (h < 5) return 1;
+      if (h < 7) return 1 - (h - 5) / 2;
+      return 0;
+    }
+
+    function playEvent(name) {
+      var now = state.time;
+      if (name === "double") startBlink("double");
+      else if (name === "slow") startBlink("slow");
+      else if (name === "glance" && state.clockOn && clockCount) state.glanceUntil = now + 1.35;
+      else if (name === "vessels") state.vessel = Math.max(state.vessel, 0.48);
+      else if (name === "vhs") {
+        state.vhsAge = 0;
+        state.vhsStrong = true;
+        state.nextVhs = now + 5;
+      } else if (name === "copies" && state.copiesEnabled) {
+        state.copyAge = 0;
+        state.copyStarted = now;
+        state.copyCount = 1;
+        state.copyOn[0] = 1;
+        state.copyOn[1] = state.copyOn[2] = state.copyOn[3] = 0;
+        state.nextCopies = now + 90 + Math.random() * 70;
+      } else if (name === "night") {
+        state.nightPreviewUntil = now + 4;
+      }
+    }
+
+    function debugEvent(name) {
+      if (name === "double" || name === "slow" || name === "mute" || name === "pause" || name === "track") {
+        state.blink = -1;
+        state.blinkGapUntil = 0;
+        state.doubleLeft = 0;
+      }
+      if (name === "mute" || name === "pause" || name === "resume" || name === "track") react(name);
+      else playEvent(name);
+    }
+
+    function react(kind) {
+      var now = state.time;
+      if (kind === "mute") startBlink("normal");
+      else if (kind === "pause") {
+        startBlink("slow");
+        state.holdLidUntil = now + 1.5;
+      } else if (kind === "resume") {
+        state.liftLidUntil = now + 0.9;
+        state.pulse = Math.max(state.pulse, 0.45);
+      } else if (kind === "track") {
+        startBlink("normal");
+        state.vessel = Math.max(state.vessel, 0.72);
+      }
+    }
+
     function setAudio(level, bass) {
-      state.audio = clamp(level, 0, 1.4);
-      var jump = bass - state.bass;
-      state.bass = bass;
-      if (jump > 0.18) state.glitch = Math.min(1, state.glitch + jump);
+      var gain = state.audioGain;
+      state.audio = clamp(level * gain, 0, 1.6);
+      var nextBass = clamp(bass * gain, 0, 1.6);
+      var jump = nextBass - state.bass;
+      state.bass = nextBass;
+      if (jump > 0.14) state.vessel = Math.min(1, Math.max(state.vessel, 0.42 + jump));
+      if (state.audio > 0.34) state.glitch = Math.max(state.glitch, Math.min(0.9, (state.audio - 0.22) * 0.85));
     }
 
     function step(dt, now) {
       state.time = now;
+      if (state.nextEvent <= 0) state.nextEvent = now + 9;
+      if (now >= state.nextEvent) {
+        var roll = Math.random();
+        if (roll < 0.24) playEvent("double");
+        else if (roll < 0.44) playEvent("slow");
+        else if (roll < 0.64) playEvent("glance");
+        else if (roll < 0.82) playEvent("vessels");
+        else playEvent("vhs");
+        state.nextEvent = now + 11 + Math.random() * 10;
+      }
+
       var idle = state.cursorSeen ? now - state.lastMove : 0;
       var tx;
       var ty;
-      if (!state.cursorSeen) {
+      var glancing = state.glanceUntil > now && state.clockOn && clockCount;
+      if (glancing) {
+        var dpr = canvas.width / Math.max(1, canvas.clientWidth);
+        tx = ((clockBox.left + clockBox.right) * 0.5) * dpr;
+        ty = ((clockBox.top + clockBox.bottom) * 0.5) * dpr;
+      } else if (!state.cursorSeen) {
         tx = eyeCx;
         ty = eyeCy;
       } else if (idle > 5.5) {
@@ -942,9 +1084,10 @@
 
       var dx = (tx - eyeCx) / Math.max(40, eyeR);
       var dy = (ty - eyeCy) / Math.max(40, eyeR);
-      var sacc = idle > 5.5 ? 0 : 0.012 * Math.sin(now * 2.3);
+      var sacc = idle > 5.5 || glancing ? 0 : 0.012 * Math.sin(now * 2.3);
       var desYaw = clamp(-dx * 0.34 + sacc, -0.38, 0.38);
-      var desPitch = clamp(dy * 0.26, -0.15, 0.10);
+      var pitchMin = glancing ? -0.24 : -0.15;
+      var desPitch = clamp(dy * 0.26, pitchMin, 0.10);
       var stiff = 64;
       var damp = 14;
       state.vyaw += ((desYaw - state.yaw) * stiff - state.vyaw * damp) * dt;
@@ -953,42 +1096,87 @@
       state.pitch += state.vpitch * dt;
 
       var prox = clamp(1 - Math.hypot(tx - eyeCx, ty - eyeCy) / (eyeR * 3.2), 0, 1);
-      var desPupil = 1.08 - prox * 0.38 + state.audio * 0.16 - state.pulse * 0.12;
+      var breath = 0.03 * Math.sin(now * 1.05) + (idle > 4 ? 0.018 * Math.sin(now * 0.47) : 0);
+      var desPupil = 1.08 - prox * 0.38 + state.bass * 0.22 + breath - state.pulse * 0.12;
+      if (state.copyAge >= 0) desPupil *= 0.62;
       state.pupil += (desPupil - state.pupil) * Math.min(1, dt * 8);
 
-      if (state.blink < 0 && now > state.nextBlink) {
+      if (state.blink < 0 && state.blinkGapUntil > 0 && now >= state.blinkGapUntil) {
+        state.blinkGapUntil = 0;
         state.blink = 0;
+        state.blinkDur = 0.26;
+      }
+      if (state.blink < 0 && state.blinkGapUntil <= 0 && now > state.nextBlink) {
+        startBlink("normal");
         state.nextBlink = now + 4.5 + Math.random() * 4.5;
       }
       var blinkAmt = 0;
       if (state.blink >= 0) {
         state.blink += dt;
-        var u = state.blink / 0.28;
-        if (u < 0.38) blinkAmt = Math.sin((u / 0.38) * Math.PI * 0.5);
-        else if (u < 0.5) blinkAmt = 1;
-        else if (u < 1) blinkAmt = Math.sin((1 - (u - 0.5) / 0.5) * Math.PI * 0.5);
-        else state.blink = -1;
+        var u = state.blink / state.blinkDur;
+        var closeEnd = state.blinkKind === "slow" ? 0.42 : 0.38;
+        var holdEnd = state.blinkKind === "slow" ? 0.58 : 0.5;
+        if (u < closeEnd) blinkAmt = Math.sin((u / closeEnd) * Math.PI * 0.5);
+        else if (u < holdEnd) blinkAmt = 1;
+        else if (u < 1) blinkAmt = Math.sin((1 - (u - holdEnd) / (1 - holdEnd)) * Math.PI * 0.5);
+        else if (state.doubleLeft > 0) {
+          state.doubleLeft -= 1;
+          state.blink = -1;
+          state.blinkGapUntil = now + 0.12;
+        } else {
+          state.blink = -1;
+          state.blinkKind = "normal";
+          state.blinkDur = 0.28;
+        }
       }
       var sleepy = idle > 18 ? clamp((idle - 18) / 8, 0, 1) * 0.42 : 0;
       var focus = prox * 0.10 + state.pulse * 0.06;
-      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus);
+      var night = nightWeight();
+      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus) * (1 - night * 0.16);
+      if (state.holdLidUntil > now) desLid = Math.min(desLid, 0.74);
+      desLid += state.audio * 0.08;
+      if (state.liftLidUntil > now) desLid += 0.06;
+      desLid = clamp(desLid, 0, 1.08);
       state.lid += (desLid - state.lid) * Math.min(1, dt * 14);
       state.pulse = Math.max(0, state.pulse - dt * 2.4);
+      state.vessel = Math.max(0, state.vessel - dt * 2.1);
       state.glitch = Math.max(0, state.glitch - dt * 2.8);
       if (state.nextVhs <= 0) state.nextVhs = now + 5;
       if (state.vhsAge < 0 && now >= state.nextVhs) {
         state.vhsAge = 0;
+        state.vhsStrong = false;
         state.nextVhs = now + 5;
       }
       if (state.vhsAge >= 0) {
         state.vhsAge += dt;
-        var vu = state.vhsAge / 0.48;
+        var vhsDur = state.vhsStrong ? 0.86 : 0.48;
+        var vu = state.vhsAge / vhsDur;
+        var peak = state.vhsStrong ? 1.65 : 1;
         if (vu >= 1) {
           state.vhs = 0;
           state.vhsAge = -1;
-        } else if (vu < 0.12) state.vhs = vu / 0.12;
-        else if (vu > 0.72) state.vhs = (1 - vu) / 0.28;
-        else state.vhs = 1;
+          state.vhsStrong = false;
+        } else if (vu < 0.12) state.vhs = peak * (vu / 0.12);
+        else if (vu > 0.72) state.vhs = peak * ((1 - vu) / 0.28);
+        else state.vhs = peak;
+      }
+      if (state.copiesEnabled) {
+        if (state.nextCopies <= 0) state.nextCopies = now + 55;
+        if (state.copyAge < 0 && now >= state.nextCopies) playEvent("copies");
+        if (state.copyAge >= 0) {
+          state.copyAge = now - state.copyStarted;
+          if (state.copyAge >= 5) {
+            state.copyAge = -1;
+            state.copyCount = 0;
+            state.copyOn[0] = state.copyOn[1] = state.copyOn[2] = state.copyOn[3] = 0;
+          } else {
+            state.copyCount = Math.min(4, Math.floor(state.copyAge / 0.3) + 1);
+            for (var ci = 0; ci < 4; ci++) {
+              var born = state.copyAge - ci * 0.3;
+              state.copyOn[ci] = ci < state.copyCount ? clamp(born / 0.12, 0, 1) : 0;
+            }
+          }
+        }
       }
     }
 
@@ -1029,6 +1217,7 @@
       gl.uniform1f(eu.lid, state.lid);
       gl.uniform1f(eu.pupil, state.pupil);
       gl.uniform1f(eu.pulse, state.pulse);
+      gl.uniform1f(eu.vessel, state.vessel);
       gl.uniform1f(eu.glitch, state.glitch);
       gl.uniform1f(eu.vhs, state.vhs);
       gl.uniform1f(eu.time, state.time);
@@ -1036,6 +1225,24 @@
       gl.uniform3f(eu.accent, state.accent[0], state.accent[1], state.accent[2]);
       gl.uniform1f(eu.transparent, state.transparent ? 1 : 0);
       gl.uniform1f(eu.rows, rows);
+      var copyR = clamp(Math.min(eyeR * 0.30, canvas.height * 0.15), 42, eyeR * 0.32);
+      var inset = copyR * 1.78 + 8;
+      var topY = Math.max(copyR * 1.28, canvas.height * 0.22);
+      var botY = Math.min(canvas.height - copyR * 1.18, canvas.height * 0.78);
+      state.copyR = copyR;
+      state.copyPos[0] = inset;
+      state.copyPos[1] = topY;
+      state.copyPos[2] = canvas.width - inset;
+      state.copyPos[3] = topY;
+      state.copyPos[4] = inset;
+      state.copyPos[5] = botY;
+      state.copyPos[6] = canvas.width - inset;
+      state.copyPos[7] = botY;
+      gl.uniform1f(eu.copyCount, state.copiesEnabled ? state.copyCount : 0);
+      gl.uniform1f(eu.copyR, state.copyR);
+      gl.uniform1f(eu.copyPupil, state.pupil);
+      gl.uniform2fv(eu.copyPos, state.copyPos);
+      gl.uniform1fv(eu.copyOn, state.copyOn);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1078,6 +1285,12 @@
       blink: blinkNow,
       pulse: pulse,
       setAudio: setAudio,
+      setAudioGain: function (n) {
+        state.audioGain = clamp(Number(n) || 0, 0, 1.6);
+      },
+      playEvent: playEvent,
+      react: react,
+      debugEvent: debugEvent,
       setClock: function (text, date, on) {
         state.clockText = text || "";
         state.clockDate = date || "";

@@ -13,6 +13,8 @@ let seenAppFocus = false;
 let clickThrough = false;
 let lastClick = 0;
 let audioProc = null;
+let senseProc = null;
+let lastMedia = "";
 
 function rootDir() {
   return path.join(__dirname, "..");
@@ -111,11 +113,44 @@ function startWatch() {
 }
 
 function startAudio() {
+  session.defaultSession.setPermissionRequestHandler(function (_wc, permission, callback) {
+    callback(permission === "media" || permission === "display-capture" || permission === "mediaKeySystem");
+  });
   session.defaultSession.setDisplayMediaRequestHandler(function (_request, callback) {
     desktopCapturer.getSources({ types: ["screen"] }).then(function (sources) {
       callback({ video: sources[0], audio: "loopback" });
     }).catch(function () {
       callback({});
+    });
+  });
+}
+
+function sendSense(type) {
+  if (win) win.webContents.send("overlay-sense", { type: type });
+}
+
+function startSense() {
+  const script = path.join(rootDir(), "scripts", "system-sense.ps1");
+  if (!fs.existsSync(script)) return;
+  senseProc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true
+  });
+  let buf = "";
+  senseProc.stdout.on("data", function (chunk) {
+    buf += chunk.toString("utf8");
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop();
+    lines.forEach(function (line) {
+      const text = line.trim();
+      if (text === "mute 1") sendSense("mute");
+      else if (text === "track") sendSense("track");
+      else if (text.indexOf("media ") === 0) {
+        const status = text.slice(6);
+        if (lastMedia === "playing" && (status === "paused" || status === "stopped")) sendSense("pause");
+        else if ((lastMedia === "paused" || lastMedia === "stopped") && status === "playing") sendSense("resume");
+        lastMedia = status;
+      }
     });
   });
 }
@@ -159,6 +194,7 @@ app.whenReady().then(function () {
   startAudio();
   createWindow();
   startWatch();
+  startSense();
   buildTray();
   if (!wallpaperMode) applyAutostart(true);
 });
@@ -180,11 +216,16 @@ ipcMain.on("overlay-close", function () {
   app.quit();
 });
 
-app.on("window-all-closed", function () {
+function stopHelpers() {
   if (watch) watch.kill();
+  if (senseProc) senseProc.kill();
+}
+
+app.on("window-all-closed", function () {
+  stopHelpers();
   app.quit();
 });
 
 app.on("before-quit", function () {
-  if (watch) watch.kill();
+  stopHelpers();
 });
