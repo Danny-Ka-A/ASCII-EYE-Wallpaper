@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, session, desktopCapturer } = require("electron");
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, session, desktopCapturer, powerMonitor } = require("electron");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 const fs = require("fs");
@@ -14,6 +14,7 @@ let lastClick = 0;
 let audioProc = null;
 let senseProc = null;
 let lastMedia = "";
+let lastTyping = false;
 
 function rootDir() {
   return path.join(__dirname, "..");
@@ -95,7 +96,6 @@ function focusOverlay() {
 }
 
 function startWatch() {
-  if (wallpaperMode) return;
   const exe = ensureNative();
   watch = spawn(exe, [], { stdio: ["ignore", "pipe", "pipe"] });
   let buf = "";
@@ -106,7 +106,14 @@ function startWatch() {
     lines.forEach(function (line) {
       const parts = line.trim().split(/\s+/);
       if (parts.length < 4 || !win) return;
-      const mode = parts[0];
+      if (parts.length >= 5) {
+        const typing = parts[4] === "1";
+        if (typing !== lastTyping) {
+          lastTyping = typing;
+          sendSense(typing ? "type-on" : "type-off");
+        }
+      }
+      if (wallpaperMode) return;
       const phys = { x: Number(parts[1]), y: Number(parts[2]) };
       const down = parts[3] === "1";
       const dip = screen.screenToDipPoint(phys);
@@ -225,6 +232,8 @@ app.whenReady().then(function () {
   applyOverlayMode();
   startWatch();
   startSense();
+  powerMonitor.on("lock-screen", function () { sendSense("lock"); });
+  powerMonitor.on("unlock-screen", function () { sendSense("unlock"); });
   buildTray();
   if (!wallpaperMode) applyAutostart(true);
 });

@@ -160,6 +160,7 @@
       uiOpen = !!open;
       if (panel) panel.hidden = !uiOpen;
       if (uiOpen && eye.releaseCursor) eye.releaseCursor();
+      if (uiOpen && eye.setTyping) eye.setTyping(false);
       if (global.overlayHost && global.overlayHost.setSettingsOpen) {
         global.overlayHost.setSettingsOpen(uiOpen);
       }
@@ -203,7 +204,17 @@
       });
       if (global.overlayHost.onSense) {
         global.overlayHost.onSense(function (ev) {
-          if (ev && ev.type) eye.react(ev.type);
+          if (!ev || !ev.type) return;
+          if (ev.type === "type-on" || ev.type === "type-off") {
+            if (uiOpen) return;
+            eye.setTyping(ev.type === "type-on");
+            return;
+          }
+          if (ev.type === "lock" || ev.type === "unlock") {
+            eye.setLocked(ev.type === "lock");
+            return;
+          }
+          eye.react(ev.type);
         });
       }
     }

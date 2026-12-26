@@ -838,7 +838,17 @@
       time: 0,
       clockText: "",
       clockDate: "",
-      clockOn: false
+      clockOn: false,
+      typing: false,
+      typePreviewUntil: 0,
+      noticeUntil: 0,
+      noticeX: 0,
+      noticeY: 0,
+      nextNotice: 0,
+      morningPreviewUntil: 0,
+      eveningPreviewUntil: 0,
+      locked: false,
+      lockPreviewUntil: 0
     };
 
     var cols = 0;
@@ -1006,6 +1016,40 @@
       return 0;
     }
 
+    function dayMood() {
+      if (state.morningPreviewUntil > state.time) return { morning: 1, evening: 0 };
+      if (state.eveningPreviewUntil > state.time) return { morning: 0, evening: 1 };
+      var d = new Date();
+      var h = d.getHours() + d.getMinutes() / 60;
+      var morning = 0;
+      var evening = 0;
+      if (h >= 7 && h < 11) morning = 1 - (h - 7) / 4;
+      if (h >= 18 && h < 23) evening = Math.min(1, (h - 18) / 4);
+      return { morning: morning, evening: evening };
+    }
+
+    function setTyping(on) {
+      state.typing = !!on;
+    }
+
+    function setLocked(on) {
+      on = !!on;
+      if (on) {
+        state.locked = true;
+        state.blink = -1;
+        state.blinkGapUntil = 0;
+        state.doubleLeft = 0;
+        return;
+      }
+      if (!state.locked) return;
+      state.locked = false;
+      state.lid = Math.min(state.lid, 0.06);
+      state.blink = -1;
+      state.blinkGapUntil = 0;
+      state.doubleLeft = 0;
+      startBlink("normal");
+    }
+
     function playEvent(name) {
       var now = state.time;
       if (name === "double") startBlink("double");
@@ -1030,7 +1074,27 @@
         state.nextCopies = now + 90 + Math.random() * 70;
       } else if (name === "night") {
         state.nightPreviewUntil = now + 6;
+        state.morningPreviewUntil = 0;
+        state.eveningPreviewUntil = 0;
         state.lid = Math.min(state.lid, 0.58);
+      } else if (name === "type") {
+        state.typePreviewUntil = now + 2.4;
+      } else if (name === "notice") {
+        var side = Math.random() < 0.5 ? -1 : 1;
+        state.noticeUntil = now + 0.48;
+        state.noticeX = eyeCx + side * eyeR * 2.6;
+        state.noticeY = eyeCy + (Math.random() * 0.7 - 0.2) * eyeR;
+      } else if (name === "morning") {
+        state.morningPreviewUntil = now + 6;
+        state.eveningPreviewUntil = 0;
+        state.nightPreviewUntil = 0;
+      } else if (name === "evening") {
+        state.eveningPreviewUntil = now + 6;
+        state.morningPreviewUntil = 0;
+        state.nightPreviewUntil = 0;
+      } else if (name === "lock") {
+        setLocked(true);
+        state.lockPreviewUntil = now + 2.2;
       }
     }
 
@@ -1075,6 +1139,15 @@
 
     function step(dt, now) {
       state.time = now;
+      if (state.lockPreviewUntil > 0 && now >= state.lockPreviewUntil) {
+        state.lockPreviewUntil = 0;
+        setLocked(false);
+      }
+      if (state.nextNotice <= 0) state.nextNotice = now + 28;
+      if (!state.locked && state.copyAge < 0 && now >= state.nextNotice) {
+        playEvent("notice");
+        state.nextNotice = now + 36 + Math.random() * 40;
+      }
       if (state.nextEvent <= 0) state.nextEvent = now + 9;
       if (now >= state.nextEvent) {
         var roll = Math.random();
@@ -1090,7 +1163,18 @@
       var tx;
       var ty;
       var glancing = state.glanceUntil > now && state.clockOn && clockCount;
-      if (glancing) {
+      var typing = !state.locked && (state.typing || state.typePreviewUntil > now);
+      var noticing = !state.locked && !typing && state.noticeUntil > now;
+      if (state.locked) {
+        tx = eyeCx;
+        ty = eyeCy;
+      } else if (typing) {
+        tx = eyeCx;
+        ty = eyeCy + eyeR * 1.15;
+      } else if (noticing) {
+        tx = state.noticeX;
+        ty = state.noticeY;
+      } else if (glancing) {
         var dpr = canvas.width / Math.max(1, canvas.clientWidth);
         tx = ((clockBox.left + clockBox.right) * 0.5) * dpr;
         ty = ((clockBox.top + clockBox.bottom) * 0.5) * dpr;
@@ -1109,9 +1193,10 @@
       var dy = (ty - eyeCy) / Math.max(40, eyeR);
       var sacc = idle > 5.5 || glancing ? 0 : 0.012 * Math.sin(now * 2.3);
       var desYaw = clamp(-dx * 0.34 + sacc, -0.38, 0.38);
-      var pitchMin = glancing ? -0.24 : -0.15;
-      var desPitch = clamp(dy * 0.26, pitchMin, 0.10);
-      var stiff = 64;
+      var pitchMin = glancing || noticing ? -0.24 : -0.15;
+      var pitchMax = typing ? 0.18 : 0.10;
+      var desPitch = clamp(dy * 0.26, pitchMin, pitchMax);
+      var stiff = noticing ? 120 : 64;
       var damp = 14;
       state.vyaw += ((desYaw - state.yaw) * stiff - state.vyaw * damp) * dt;
       state.vpitch += ((desPitch - state.pitch) * stiff - state.vpitch * damp) * dt;
@@ -1122,6 +1207,7 @@
       var breath = 0.03 * Math.sin(now * 1.05) + (idle > 4 ? 0.018 * Math.sin(now * 0.47) : 0);
       var desPupil = 1.08 - prox * 0.38 + state.bass * 0.22 + breath - state.pulse * 0.12;
       if (state.copyAge >= 0) desPupil *= 0.62;
+      if (typing) desPupil *= 0.68;
       state.pupil += (desPupil - state.pupil) * Math.min(1, dt * 8);
 
       if (state.blink < 0 && state.blinkGapUntil > 0 && now >= state.blinkGapUntil) {
@@ -1156,10 +1242,18 @@
       var focus = prox * 0.10 + state.pulse * 0.06;
       var night = nightWeight();
       if (state.nightPreviewUntil > now) night = 1;
-      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus) * (1 - night * 0.42);
+      var mood = dayMood();
+      var evening = mood.evening * (1 - night);
+      var morning = mood.morning * (1 - night);
+      var desLid = (1 - blinkAmt) * (1 - sleepy) * (1 - focus) * (1 - night * 0.42) * (1 - evening * 0.18);
+      desLid += morning * 0.08;
       if (state.holdLidUntil > now) desLid = Math.min(desLid, 0.74);
-      desLid += state.audio * 0.08;
-      if (state.liftLidUntil > now) desLid += 0.06;
+      if (!state.locked) {
+        desLid += state.audio * 0.08;
+        if (state.liftLidUntil > now) desLid += 0.06;
+      } else {
+        desLid = 0;
+      }
       desLid = clamp(desLid, 0, 1.08);
       state.lid += (desLid - state.lid) * Math.min(1, dt * 14);
       state.pulse = Math.max(0, state.pulse - dt * 2.4);
@@ -1333,6 +1427,8 @@
       playEvent: playEvent,
       react: react,
       debugEvent: debugEvent,
+      setTyping: setTyping,
+      setLocked: setLocked,
       setClock: function (text, date, on) {
         state.clockText = text || "";
         state.clockDate = date || "";
