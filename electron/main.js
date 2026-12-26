@@ -32,9 +32,9 @@ function ensureNative() {
 function createWindow() {
   const display = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
-    width: wallpaperMode ? display.width : 560,
-    height: wallpaperMode ? display.height : 460,
-    x: wallpaperMode ? display.x : display.x + display.width - 600,
+    width: wallpaperMode ? display.width : 760,
+    height: wallpaperMode ? display.height : 620,
+    x: wallpaperMode ? display.x : display.x + display.width - 800,
     y: wallpaperMode ? display.y : display.y + 40,
     frame: wallpaperMode,
     transparent: false,

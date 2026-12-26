@@ -3,13 +3,13 @@
 
   var defaults = {
     accent: "#b81f2a",
-    cols: 240,
+    cols: 320,
     eyeScale: 0.95,
     opacity: 0.92,
     clock: true,
     date: true,
     fps: 165,
-    settingsVersion: 3,
+    settingsVersion: 4,
     audio: true,
     clickThrough: false
   };
@@ -24,7 +24,7 @@
     var base = {};
     Object.keys(defaults).forEach(function (k) { base[k] = defaults[k]; });
     if (mode === "overlay") {
-      base.cols = 120;
+      base.cols = 168;
       base.eyeScale = 0.9;
       base.fps = 165;
     }
@@ -32,10 +32,10 @@
     Object.keys(base).forEach(function (k) {
       out[k] = saved[k] === undefined ? base[k] : saved[k];
     });
-    if (saved.settingsVersion !== 3) {
+    if (saved.settingsVersion !== 4) {
       out.fps = base.fps;
       out.cols = base.cols;
-      out.settingsVersion = 3;
+      out.settingsVersion = 4;
     }
     return out;
   }
