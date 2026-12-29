@@ -12,8 +12,10 @@
 
 ## Как запустить оверлей на Mac
 
+Это отдельная сборка, архив `ASCII-Eye-Mac-1.zip`. Windows-архив она не заменяет.
+
 1. Распакуйте архив.
-2. Откройте Терминал в этой папке и выполните `chmod +x "Start ASCII Eye.command" "Open Wallpaper.command" native/DesktopWatch`.
+2. Откройте Терминал в этой папке и выполните `chmod +x "Start ASCII Eye.command" "Open Wallpaper.command" native/DesktopWatch-arm64 native/DesktopWatch-x64`.
 3. Запустите `Start ASCII Eye.command`. Если macOS не открывает файл из интернета, нажмите на него правой кнопкой и выберите «Открыть».
 
 В архиве лежат две среды: `runtime-arm64` для Mac на Apple Silicon и `runtime-x64` для Mac на Intel. Лаунчер выбирает нужную сам. При первом запуске macOS может спросить доступ к записи экрана, чтобы глаз реагировал на системный звук, и доступ к управлению Music и Spotify, чтобы видеть паузу и смену трека.
