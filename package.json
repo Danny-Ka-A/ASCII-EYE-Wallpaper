@@ -5,7 +5,7 @@
   "description": "Interactive ASCII eye wallpaper and Windows overlay",
   "main": "electron/main.js",
   "scripts": {
-    "build-native": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-native.ps1",
+    "build-native": "node scripts/build-native.js",
     "start": "npm run build-native && electron .",
     "wallpaper": "electron . --wallpaper"
   },

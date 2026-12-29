@@ -1,5 +1,8 @@
 node_modules/
 native/DesktopWatch.exe
+native/DesktopWatch
+native/DesktopWatch-arm64
+native/DesktopWatch-x64
 native/SystemSense.exe
 overlay-console.log
 *.log

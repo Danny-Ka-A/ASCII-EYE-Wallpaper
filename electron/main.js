@@ -20,13 +20,30 @@ function rootDir() {
   return path.join(__dirname, "..");
 }
 
+function nativePath() {
+  if (process.platform === "darwin") {
+    const arch = process.arch === "arm64" ? "arm64" : "x64";
+    const named = path.join(rootDir(), "native", "DesktopWatch-" + arch);
+    if (fs.existsSync(named)) return named;
+    return path.join(rootDir(), "native", "DesktopWatch");
+  }
+  return path.join(rootDir(), "native", "DesktopWatch.exe");
+}
+
 function ensureNative() {
-  const exe = path.join(rootDir(), "native", "DesktopWatch.exe");
+  const exe = nativePath();
   if (fs.existsSync(exe)) return exe;
-  const script = path.join(rootDir(), "scripts", "build-native.ps1");
-  const built = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { encoding: "utf8" });
+  const built = spawnSync(process.execPath, [path.join(rootDir(), "scripts", "build-native.js")], {
+    encoding: "utf8",
+    env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "1" })
+  });
   if (built.status !== 0 || !fs.existsSync(exe)) {
-    throw new Error(built.stderr || built.stdout || "DesktopWatch build failed");
+    const fallback = process.platform === "win32"
+      ? spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(rootDir(), "scripts", "build-native.ps1")], { encoding: "utf8" })
+      : spawnSync("bash", [path.join(rootDir(), "scripts", "build-native-mac.sh")], { encoding: "utf8" });
+    if (fallback.status !== 0 || !fs.existsSync(exe)) {
+      throw new Error(fallback.stderr || built.stderr || fallback.stdout || built.stdout || "DesktopWatch build failed");
+    }
   }
   return exe;
 }
@@ -116,7 +133,7 @@ function startWatch() {
       if (wallpaperMode) return;
       const phys = { x: Number(parts[1]), y: Number(parts[2]) };
       const down = parts[3] === "1";
-      const dip = screen.screenToDipPoint(phys);
+      const dip = process.platform === "win32" ? screen.screenToDipPoint(phys) : phys;
       const bounds = win.getContentBounds();
       const click = down && Date.now() - lastClick > 280;
       if (down) lastClick = Date.now();
@@ -149,12 +166,15 @@ function sendSense(type) {
 }
 
 function startSense() {
-  const script = path.join(rootDir(), "scripts", "system-sense.ps1");
+  const mac = process.platform === "darwin";
+  const script = path.join(rootDir(), "scripts", mac ? "system-sense-mac.sh" : "system-sense.ps1");
   if (!fs.existsSync(script)) return;
-  senseProc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true
-  });
+  senseProc = mac
+    ? spawn("bash", [script], { stdio: ["ignore", "pipe", "pipe"] })
+    : spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true
+    });
   let buf = "";
   senseProc.stdout.on("data", function (chunk) {
     buf += chunk.toString("utf8");
@@ -207,7 +227,7 @@ function buildTray() {
       }
     },
     {
-      label: "Запускать с Windows",
+      label: process.platform === "darwin" ? "Запускать при входе" : "Запускать с Windows",
       type: "checkbox",
       checked: app.getLoginItemSettings().openAtLogin,
       click: function (item) { applyAutostart(item.checked); }
@@ -261,6 +281,13 @@ function stopHelpers() {
   if (watch) watch.kill();
   if (senseProc) senseProc.kill();
 }
+
+app.on("activate", function () {
+  if (!win) {
+    createWindow();
+    applyOverlayMode();
+  }
+});
 
 app.on("window-all-closed", function () {
   stopHelpers();
