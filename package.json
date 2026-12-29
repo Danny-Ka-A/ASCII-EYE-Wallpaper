@@ -2,7 +2,8 @@
   "name": "ascii-eye",
   "version": "1.0.0",
   "private": true,
-  "description": "Interactive ASCII eye wallpaper and Windows overlay",
+  "description": "ASCII EYE Wallpaper: interactive ASCII eye wallpaper and overlay",
+  "license": "MIT",
   "main": "electron/main.js",
   "scripts": {
     "build-native": "node scripts/build-native.js",
